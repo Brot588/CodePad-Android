@@ -32,6 +32,19 @@ class MainActivity : ComponentActivity() {
         androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
     ) { uri -> if (uri != null) controller.finishImport(uri) }
 
+    /** 从系统里挑一堆文件，直接拷进当前工程（不要求先打包成 zip） */
+    private val importFilesLauncher = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris -> if (uris.isNotEmpty()) controller.finishImportFiles(uris) }
+
+    fun launchImportFiles() {
+        try {
+            importFilesLauncher.launch(arrayOf("*/*"))
+        } catch (t: Throwable) {
+            android.util.Log.w("CodePad", "import files launcher failed", t)
+        }
+    }
+
     fun launchExport(name: String) {
         try {
             exportLauncher.launch(name)

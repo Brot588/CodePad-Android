@@ -1259,6 +1259,56 @@ class IdeController(private val activity: MainActivity) {
         }, "import").start()
     }
 
+    // ------------------------------------------------------- 从系统导入文件
+
+    fun startImportFiles() {
+        activity.launchImportFiles()
+    }
+
+    /** 把系统里选中的文件逐个拷进当前工程根目录；重名自动加 -2 / -3 */
+    fun finishImportFiles(uris: List<Uri>) {
+        val target = project?.dir
+        if (target == null) {
+            toast = Loc.t("先打开一个工程")
+            return
+        }
+        toast = Loc.t("正在导入 %d 个文件…", uris.size)
+        Thread({
+            var ok = 0
+            var failed = 0
+            for (u in uris) {
+                try {
+                    val name = queryDisplayName(u)?.takeIf { it.isNotBlank() } ?: "imported"
+                    val dst = uniqueFile(target, name)
+                    App.ctx.contentResolver.openInputStream(u)?.use { input ->
+                        dst.outputStream().use { out -> input.copyTo(out) }
+                    } ?: throw IllegalStateException("open failed")
+                    ok++
+                } catch (_: Throwable) {
+                    failed++
+                }
+            }
+            val n = ok
+            val f = failed
+            ui {
+                refreshTree()
+                toast = if (f == 0) Loc.t("已导入 %d 个文件", n) else Loc.t("导入 %d 个，失败 %d 个", n, f)
+            }
+        }, "import-files").start()
+    }
+
+    private fun uniqueFile(dir: File, name: String): File {
+        val base = name.substringBeforeLast('.', name)
+        val ext = if (name.contains('.')) "." + name.substringAfterLast('.') else ""
+        var f = File(dir, name)
+        var i = 2
+        while (f.exists()) {
+            f = File(dir, "$base-$i$ext")
+            i++
+        }
+        return f
+    }
+
     private fun queryDisplayName(uri: Uri): String? = try {
         App.ctx.contentResolver.query(uri, null, null, null, null)?.use { c ->
             val idx = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)

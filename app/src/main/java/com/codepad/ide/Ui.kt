@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowRight
@@ -595,6 +596,15 @@ private fun ExplorerPanel(c: IdeController, modifier: Modifier) {
             }
             IconButton(onClick = { c.openDialog("newFolder", c.project?.dir) }, modifier = Modifier.size(28.dp)) {
                 Icon(Icons.Filled.CreateNewFolder, null, tint = Muted, modifier = Modifier.size(15.dp))
+            }
+            // 从系统里挑文件拷进工程（不用先打包 zip）
+            IconButton(onClick = { c.startImportFiles() }, modifier = Modifier.size(28.dp)) {
+                Icon(
+                    Icons.Filled.FileDownload,
+                    contentDescription = Loc.t("导入文件"),
+                    tint = Muted,
+                    modifier = Modifier.size(15.dp),
+                )
             }
         }
         HorizontalDivider(color = Stroke)
