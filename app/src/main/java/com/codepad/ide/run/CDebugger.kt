@@ -80,6 +80,9 @@ object CDebugger {
     /** 当前停止点的 PC（绝对地址） */
     private var curPc = 0L
 
+    /** 最近一次停止点的寄存器：停止包里的 x29 / sp / pc 一定与本次停止对应 */
+    private var curRegs: LongArray? = null
+
     /** 停在致命信号上时记下信号号：继续时要把信号交回进程，否则会一直撞同一个信号 */
     private var pausedSignal = 0
 
@@ -323,6 +326,7 @@ object CDebugger {
 
         log(Loc.t("已进入调试"))
         var mode = "c"
+        var pcFailures = 0
         while (running) {
             val st = execute(gdb, mode, log)
             if (st.error) {
@@ -338,11 +342,21 @@ object CDebugger {
             }
             val pc = st.pc()
             if (pc <= 0) {
-                // PC 读取失败时尝试继续，而不是直接退出
-                log(Loc.t("警告：读取 PC 失败，尝试继续"))
+                // 读不到 PC 时最多重试两次：继续往下跑可能正好停在断点上原地打转，
+                // 无限 continue 会变成死循环，所以兜底直接结束会话并说明原因
+                pcFailures++
+                if (pcFailures > 2) {
+                    log(Loc.t("读取 PC 失败，调试无法继续"))
+                    publish("{\"type\":\"exit\",\"code\":1}")
+                    return
+                }
+                log(Loc.t("警告：读取 PC 失败，重试 %s/2", pcFailures))
                 mode = "c"
+                // 先越过可能踩着的断点，避免立刻又撞同一条指令
+                stepOffBreakpoint(gdb)
                 continue
             }
+            pcFailures = 0
             curPc = pc
             val rel = pc - base
             val func = dwarf?.at(rel)
@@ -384,7 +398,37 @@ object CDebugger {
     }
 
     private fun readRegs(gdb: GdbClient, st: Stop): LongArray? {
-        if (st.regs == null && !st.exited && !st.error) st.regs = gdb.readRegisters()
+        if (st.regs == null && !st.exited && !st.error) {
+            // 停止包里的寄存器与本次停止点严格对应，但通常只带 x29 / sp / pc 三个
+            // （aarch64 编号：1d=x29, 1f=sp, 20=pc），没有 x30（LR）。
+            // 单步跳过要算返回地址，必须用 g 包补全 LR；以停止包的值优先，
+            // 这样即使 g 包异常，PC 也不会被带偏。
+            val fromStop = gdb.parseStopRegisters(st.reply)
+            val full = gdb.readRegisters()
+            // LR 单独用 p 包读：g 包的寄存器顺序在不同 gdbserver 上不完全一致，
+            // 而单步跳过必须拿到准确的 x30
+            val lr = gdb.readRegister(30)
+            Log.d(
+                "CodePadRSP",
+                "stop-pc=" + (fromStop?.getOrNull(32)?.let { java.lang.Long.toHexString(it) } ?: "null") +
+                    " g-pc=" + (full?.getOrNull(32)?.let { java.lang.Long.toHexString(it) } ?: "null") +
+                    " p-lr=" + (lr?.let { java.lang.Long.toHexString(it) } ?: "null"),
+            )
+            st.regs = when {
+                full == null -> fromStop
+                fromStop == null -> full
+                else -> {
+                    // 停止包与本次停止点严格对应，PC 以它为准；其余用 g 包补齐
+                    val merged = full.copyOf(maxOf(full.size, 32))
+                    for (i in fromStop.indices) {
+                        if (fromStop[i] != 0L || i == 32) merged[i] = fromStop[i]
+                    }
+                    if (lr != null && merged.size > 30) merged[30] = lr
+                    merged
+                }
+            }
+            curRegs = st.regs
+        }
         return st.regs
     }
 
@@ -449,9 +493,9 @@ object CDebugger {
                 return st
             }
             val line = lineAt(pc - base)
-            // 走进 PLT 桩 / 库函数（二进制里没有 DWARF 函数）时没有源码可看，
-            // 直接跑到调用点，别把高亮停在一条没有行号的指令上
-            if (line == 0 && startFunc != null && dwarf?.at(pc - base) == null) {
+            // 落在没有源码行的位置（PLT 桩 / 库函数 / epilogue）：跑到调用点，
+            // 别把高亮停在一条没有行号的指令上
+            if (line == 0 && startFunc != null) {
                 val r = skipCall(gdb, st)
                 if (r != null) {
                     if (r.exited || r.error) {
@@ -467,7 +511,7 @@ object CDebugger {
                         return r
                     }
                     val line2 = lineAt(r.pc() - base)
-                    if (isStepStop(line2, startLine) || line2 == 0) {
+                    if (isStepStop(line2, startLine)) {
                         r.reason = "step"
                         return r
                     }
@@ -479,7 +523,7 @@ object CDebugger {
                     continue
                 }
             }
-            if (isStepStop(line, startLine) || line == 0) {
+            if (isStepStop(line, startLine)) {
                 st.reason = "step"
                 return st
             }
@@ -513,7 +557,10 @@ object CDebugger {
             }
             val func2 = dwarf?.at(pc - base)
             val sameFunc = func2 != null && startFunc != null && func2.low == startFunc.low
-            if (!sameFunc) {
+            val line = lineAt(pc - base)
+            // 走进别的函数，或者落进自己函数里的 PLT 桩 / epilogue（这些地址没有源码行），
+            // 都要把这一段整个跑完再回到源码行
+            if (!sameFunc || line == 0) {
                 // 走进了被调用函数 / PLT 桩 / 库函数：单步跳过要把整个调用跑完
                 val ret = callReturn(gdb, st.regs)
                 val r = if (ret != null && ret != pc) skipCall(gdb, st) else null
@@ -531,7 +578,7 @@ object CDebugger {
                         return r
                     }
                     val line2 = lineAt(r.pc() - base)
-                    if (isStepStop(line2, startLine) || line2 == 0) {
+                    if (isStepStop(line2, startLine)) {
                         r.reason = "next"
                         return r
                     }
@@ -553,9 +600,8 @@ object CDebugger {
                     return endOfProgram(gdb)
                 }
             }
-            val line = lineAt(pc - base)
             // 换行就停；同一行、或者 } 这类没有语句的空行继续走
-            if (isStepStop(line, startLine) || line == 0) {
+            if (isStepStop(line, startLine)) {
                 st.reason = "next"
                 return st
             }
@@ -569,7 +615,8 @@ object CDebugger {
 
     /** 跳出：跑到调用者的返回地址 */
     private fun stepOut(gdb: GdbClient): Stop {
-        val regs = gdb.readRegisters()
+        // 用最近一次停止点的寄存器（停止包里的 x29 可靠），不要重新读 g 包
+        val regs = curRegs ?: gdb.readRegisters()
         val ret = frameReturn(gdb, regs)
         if (ret == null) {
             // 没有调用者（main）或调用者在库里：一路跑完
@@ -743,8 +790,13 @@ object CDebugger {
     private fun stackReturn(gdb: GdbClient, regs: LongArray?): Long? {
         val fp = regs?.getOrNull(29) ?: 0L
         if (fp <= 0x1000) return null
-        val v = gdb.readLong(fp + 8) ?: return null
-        return if (v > 0) v else null
+        val v = gdb.readLong(fp + 8)
+        Log.d(
+            "CodePadRSP",
+            "stackReturn fp=" + java.lang.Long.toHexString(fp) +
+                " [fp+8]=" + (v?.let { java.lang.Long.toHexString(it) } ?: "null"),
+        )
+        return if (v != null && v > 0) v else null
     }
 
     private fun linkRegister(regs: LongArray?): Long = regs?.getOrNull(30) ?: 0L
@@ -800,16 +852,48 @@ object CDebugger {
      * 帧指针链 [x29 + 8] 最可靠，但刚进函数（prologue 还没把 LR 存下来）时
      * x29 还是调用者的，只能用 LR；另外候选地址不能落在当前函数体内。
      */
+    /**
+     * 兜底：在栈顶 256 字节里找「属于自己代码段、且落在另一个 DWARF 函数开头附近」的地址。
+     * 不依赖 x29 / x30 —— gdbserver 报上来的帧指针在叶子函数或刚进函数时不一定可用。
+     */
+    private fun scanStackReturn(gdb: GdbClient, regs: LongArray?): Long? {
+        val sp = regs?.getOrNull(31) ?: 0L
+        if (sp <= 0x1000) return null
+        val buf = gdb.readMemory(sp, 256) ?: return null
+        Log.d("CodePadRSP", "scanStackReturn sp=" + java.lang.Long.toHexString(sp) + " buf=" + buf.size)
+        val cur = regs?.getOrNull(32) ?: 0L
+        val curFunc = dwarf?.at(cur - base)
+        var i = 0
+        while (i + 8 <= buf.size) {
+            var v = 0L
+            for (k in 0 until 8) v = v or ((buf[i + k].toLong() and 0xff) shl (8 * k))
+            i += 8
+            if (v <= 0 || v == cur || !inOwnText(v)) continue
+            val f = dwarf?.at(v - base)
+            if (f == null) continue
+            if (curFunc != null && f.low == curFunc.low) continue
+            Log.i("CodePadRSP", "scanStackReturn 命中 0x" + java.lang.Long.toHexString(v) + " (" + f.name + ")")
+            return v
+        }
+        return null
+    }
+
     private fun frameReturn(gdb: GdbClient, regs: LongArray?): Long? {
         val pc = regs?.getOrNull(32) ?: 0L
         val func = dwarf?.at(pc - base)
         val l = linkRegister(regs)
         if (func != null && pc - func.low <= 12L) {
-            return if (l > 0 && inOwnText(l) && !insideFunc(l, func)) l else null
+            // 刚进函数（prologue 还没把 LR 存栈）：x30 就是返回地址。
+            // 但停止包里通常不带 x30，LR 读不到时不能直接放弃，
+            // 交回下面的帧指针链兜底（prologue 已完成的场景就靠它）
+            if (l > 0 && inOwnText(l) && !insideFunc(l, func)) return l
         }
         val s = stackReturn(gdb, regs)
         if (s != null && inOwnText(s) && !insideFunc(s, func)) return s
         if (l > 0 && inOwnText(l) && !insideFunc(l, func)) return l
+        // 帧指针在叶子函数里可能还指向调用者的帧，最后用栈扫描兜底
+        val scanned = scanStackReturn(gdb, regs)
+        if (scanned != null && !insideFunc(scanned, func)) return scanned
         return null
     }
 
