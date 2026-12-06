@@ -158,8 +158,6 @@ object Loc {
         "正在移除 %s …" to "Removing %s …",
         "添加失败：" to "Add failed: ",
         "移除失败：" to "Remove failed: ",
-        "安装 / 卸载 Python 第三方包" to "Install / remove Python packages",
-        "打开" to "Open",
         "安装" to "Install",
         "卸载" to "Remove",
         "刷新" to "Refresh",

@@ -1447,18 +1447,6 @@ private fun IdeDialogs(c: IdeController) {
                         { c.changeTerminalFontSize(c.terminalFontSize - 0.5f) },
                         { c.changeTerminalFontSize(c.terminalFontSize + 0.5f) },
                     )
-                    HorizontalDivider(color = Stroke, modifier = Modifier.padding(vertical = 6.dp))
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(Loc.t("包管理"), fontSize = 12.sp, color = Color(0xFFD7DCE5))
-                            Text(
-                                Loc.t("安装 / 卸载 Python 第三方包"),
-                                fontSize = 10.sp,
-                                color = Muted,
-                            )
-                        }
-                        TextButton(onClick = { c.closeDialog(); c.openPackages() }) { Text(Loc.t("打开")) }
-                    }
                 }
             },
             confirmButton = { TextButton(onClick = { c.closeDialog() }) { Text(Loc.t("完成")) } },
