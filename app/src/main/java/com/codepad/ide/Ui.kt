@@ -9,6 +9,7 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.Box
@@ -1387,6 +1388,7 @@ private fun SettingStepper(label: String, value: String, onMinus: () -> Unit, on
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun IdeDialogs(c: IdeController) {
     val d = c.dialog ?: return
@@ -1831,9 +1833,11 @@ private fun IdeDialogs(c: IdeController) {
                     )
                     Spacer(Modifier.height(12.dp))
                     Text(Loc.t("模板"), fontSize = 11.sp, color = Muted)
-                    Row(
-                        Modifier.horizontalScroll(rememberScrollState()),
+                    // 模板多了，自动换行比横向滚动好——不然 Shell / Web 藏在右边看不见
+                    FlowRow(
+                        Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         TemplateChip(Loc.t("空工程"), template == Templates.EMPTY) { template = Templates.EMPTY }
                         TemplateChip("C", template == Templates.C) { template = Templates.C }
@@ -1841,6 +1845,8 @@ private fun IdeDialogs(c: IdeController) {
                 TemplateChip("Rust", template == Templates.RUST) { template = Templates.RUST }
                 TemplateChip("C/CMake", template == Templates.CMAKE) { template = Templates.CMAKE }
                 TemplateChip("C++/CMake", template == Templates.CPP) { template = Templates.CPP }
+                TemplateChip("JavaScript", template == Templates.JS) { template = Templates.JS }
+                TemplateChip("Shell", template == Templates.SHELL) { template = Templates.SHELL }
                 TemplateChip("Web", template == Templates.WEB) { template = Templates.WEB }
                         TemplateChip(Loc.t("多语言"), template == Templates.MULTI) { template = Templates.MULTI }
                     }
