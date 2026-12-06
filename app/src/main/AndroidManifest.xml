@@ -30,6 +30,15 @@
             android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:theme="@android:style/Theme.Material.NoActionBar" />
+
+        <!-- 终端 pip 命令的桥：shell 发广播，App 进程用 ChaquoPy 执行安装 -->
+        <receiver
+            android:name=".run.PipReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.codepad.ide.PIP" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>

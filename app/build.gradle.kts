@@ -53,6 +53,9 @@ chaquopy {
     defaultConfig {
         version = "3.11"
         pip {
+            // 运行时安装第三方包由 pyinstaller.py 直接下载纯 Python wheel 完成，
+            // 不依赖 pip 本体（pip 的 importlib.metadata 在 ChaquoPy 的只读
+            // AssetFinder 上会崩），所以这里保持为空，避免 APK 多带一份 pip。
         }
     }
     productFlavors {

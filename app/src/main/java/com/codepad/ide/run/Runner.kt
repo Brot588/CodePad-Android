@@ -91,6 +91,11 @@ class Runner(private val sink: (String) -> Unit) {
             val start = System.currentTimeMillis()
             try {
                 val py = ensurePython()
+                // 让运行时安装的第三方包（files/py-site）进入 sys.path
+                try {
+                    py.getModule("pyinstaller").callAttr("ensure_on_path")
+                } catch (_: Throwable) {
+                }
                 val json = py.getModule("runner").callAttr("run_file", file.absolutePath).toString()
                 val o = JSONObject(json)
                 val out = o.optString("out", "")

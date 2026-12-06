@@ -134,6 +134,12 @@ def _trace(frame, event, arg):
 def debug_file(path, breakpoints_json):
     """返回 {"out": "...", "code": N}"""
     try:
+        import pyinstaller
+
+        pyinstaller.ensure_on_path()
+    except BaseException:
+        pass
+    try:
         bps = json.loads(breakpoints_json) if breakpoints_json else []
     except BaseException:
         bps = []

@@ -1382,7 +1382,66 @@ class IdeController(private val activity: MainActivity) {
     }
     private fun prepareCargo() {
         try {
-            if (com.codepad.ide.run.CToolchain.isRustReady()) com.codepad.ide.run.CToolchain.cargoHome()
+            // 只要内置工具链目录在，就把 cargo 配置（链接器 + 国内镜像）写好；
+            // 不要求 rustc 已经解压，否则终端里第一次用 cargo 会读到旧配置
+            if (File(com.codepad.ide.run.CToolchain.root, "bin").isDirectory) {
+                com.codepad.ide.run.CToolchain.cargoHome()
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
+    /**
+     * 终端里的 `pip` 壳命令：shell 没有 Python 运行时，只能把请求广播给 App 进程，
+     * 由 PipReceiver 用 ChaquoPy 真正安装，结果写到 files/pip.log 再读回来。
+     */
+    private fun ensurePipScript() {
+        try {
+            val bin = File(App.ctx.filesDir, "bin").apply { mkdirs() }
+            val f = File(bin, "pip")
+            val script = """
+                |#!/system/bin/sh
+                |# CodePad pip wrapper — 实际安装由 App 进程里的 ChaquoPy 完成
+                |FILES=/data/data/com.codepad.ide/files
+                |LOG="${'$'}FILES/pip.log"
+                |ACTION=com.codepad.ide.PIP
+                |# --user 0 避免跨用户权限拒绝；--receiver-foreground 绕过后台广播限制；
+                |# -n 显式指定组件，隐式广播会被 Android 8+ 的后台限制拦掉
+                |BCAST="am broadcast --user 0 --receiver-foreground -n com.codepad.ide/.run.PipReceiver -a ${'$'}ACTION"
+                |
+                |case "${'$'}1" in
+                |  install)
+                |    shift
+                |    if [ -z "${'$'}1" ]; then echo "用法: pip install <包名>"; exit 1; fi
+                |    rm -f "${'$'}LOG"
+                |    ${'$'}BCAST --es cmd install --es spec "${'$'}*" >/dev/null 2>&1
+                |    ;;
+                |  list)
+                |    rm -f "${'$'}LOG"
+                |    ${'$'}BCAST --es cmd list >/dev/null 2>&1
+                |    ;;
+                |  *)
+                |    echo "CodePad pip: 支持  pip install <包名[:版本]>  /  pip list"
+                |    exit 1
+                |    ;;
+                |esac
+                |
+                |i=0
+                |while [ ${'$'}i -lt 300 ]; do
+                |  if [ -f "${'$'}LOG" ] && grep -q "__DONE__" "${'$'}LOG" 2>/dev/null; then break; fi
+                |  sleep 1
+                |  i=${'$'}((i + 1))
+                |done
+                |
+                |if [ -f "${'$'}LOG" ]; then
+                |  awk '/^__OUT__${'$'}/{f=1;next} /^__DONE__/{f=0} f' "${'$'}LOG"
+                |else
+                |  echo "pip 请求超时：请确认 CodePad 在前台运行"
+                |fi
+            """.trimMargin()
+            val changed = !f.isFile || f.readText() != script
+            if (changed) f.writeText(script)
+            if (changed || !f.canExecute()) f.setExecutable(true, false)
         } catch (_: Throwable) {
         }
     }
@@ -1444,11 +1503,16 @@ class IdeController(private val activity: MainActivity) {
 
     private fun startSessionIn(cwd: File?) {
         prepareCargo()
+        ensurePipScript()
         val dir = cwd ?: terminalWorkingDir ?: project?.dir ?: App.ctx.filesDir
         terminalWorkingDir = dir
         val env = arrayOf(
             "HOME=" + dir.absolutePath,
             "PATH=" + App.ctx.filesDir.absolutePath + "/bin:" + com.codepad.ide.run.CToolchain.root.absolutePath + "/bin:/system/bin:/system/xbin",
+            // rustc / cargo / gdbserver 都依赖 tc/lib 下的 libLLVM、libffi 等，缺了会报 CANNOT LINK EXECUTABLE
+            "LD_LIBRARY_PATH=" + com.codepad.ide.run.CToolchain.libPath(),
+            // OpenSSL 系工具（cargo/git）读不到 Android 的 CA 目录，给它一个合并好的 bundle
+            "SSL_CERT_FILE=" + com.codepad.ide.run.CToolchain.caBundle().absolutePath,
             "CARGO_HOME=" + java.io.File(App.ctx.filesDir, "cargo-home").apply { mkdirs() }.absolutePath,
             "TERM=xterm-256color",
             "LANG=C.UTF-8",

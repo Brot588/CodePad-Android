@@ -58,6 +58,11 @@ object CToolchain {
             }
             listOf("bin/rustc", "bin/cargo").forEach { File(root, it).setExecutable(true, false) }
             rustMarker.writeText("ok")
+            // 解压完立刻写好 cargo 配置（链接器 + 国内镜像）
+            try {
+                cargoHome()
+            } catch (_: Throwable) {
+            }
             onStatus(Loc.t("Rust 工具链就绪"))
             true
         } catch (t: Throwable) {
@@ -127,18 +132,74 @@ object CToolchain {
         return f
     }
 
-    /** cargo 的 CARGO_HOME，并写入 Android 目标的链接器配置 */
+    /**
+     * 合并 Android 系统 CA 成一个 PEM bundle。
+     *
+     * cargo / git 用 OpenSSL，默认 CApath 与 Android 的 `/system/etc/security/cacerts`
+     * 不兼容，直连 HTTPS 会报 "self-signed certificate in certificate chain"。
+     * 这里把系统内置证书拼成一个文件，交给 [http] cainfo 使用。
+     */
+    fun caBundle(): File {
+        val f = File(App.ctx.filesDir, "ssl/cacert.pem")
+        if (f.isFile && f.length() > 2048) return f
+        f.parentFile?.mkdirs()
+        val sb = StringBuilder()
+        val dirs = listOf(
+            "/system/etc/security/cacerts",
+            "/apex/com.android.conscrypt/cacerts",
+            "/system/etc/security/cacerts_google",
+        )
+        for (dir in dirs) {
+            val files = File(dir).listFiles() ?: continue
+            for (c in files) {
+                if (!c.isFile) continue
+                try {
+                    val text = c.readText()
+                    if (text.contains("BEGIN CERTIFICATE")) {
+                        sb.append(text.trimEnd()).append('\n')
+                    }
+                } catch (_: Throwable) {
+                }
+            }
+        }
+        return try {
+            if (sb.isNotEmpty()) f.writeText(sb.toString())
+            f
+        } catch (_: Throwable) {
+            f
+        }
+    }
+
+    /** cargo 的 CARGO_HOME，并写入 Android 目标的链接器配置 + 国内镜像源 */
     fun cargoHome(): File {
         val home = File(App.ctx.filesDir, "cargo-home")
         home.mkdirs()
         val cfg = File(home, "config.toml")
+        val ca = caBundle()
+        val caLine = if (ca.isFile && ca.length() > 2048) {
+            "[http]\ncainfo = \"${ca.absolutePath}\"\n"
+        } else {
+            ""
+        }
         val want = """
             [target.aarch64-linux-android]
             linker = "${rustLinkerScript().absolutePath}"
 
             [build]
             target = "aarch64-linux-android"
-        """.trimIndent() + "\n"
+
+            # crates.io 直连在国内基本不可用，默认走 rsproxy 稀疏索引
+            [source.crates-io]
+            replace-with = "rsproxy-sparse"
+
+            [source.rsproxy-sparse]
+            registry = "sparse+https://rsproxy.cn/index/"
+
+            [net]
+            retry = 3
+            git-fetch-with-cli = false
+
+        """.trimIndent() + caLine
         if (!cfg.isFile || cfg.readText() != want) cfg.writeText(want)
         return home
     }
