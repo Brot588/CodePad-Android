@@ -87,9 +87,8 @@
 - **Rust**：同一个按钮 →「Rust 依赖…」，走 `cargo add` / `cargo remove`，直接改 `Cargo.toml` 的
   `[dependencies]`。手动在 `Cargo.toml` 里写依赖、在终端 `cargo build` 同样有效
 
-> **软件源**：中文界面默认走 [rsproxy](https://rsproxy.cn) 镜像（Rust）与清华源（Python）；
-> 其它语言界面直接连 `crates.io` / `pypi.org`。要改的话，
-> 编辑 `files/cargo-home/config.toml`（cargo），或 `pyinstaller.py` 里的 `MIRROR`（pip）。
+> **软件源**：设置 →「软件源」三选 —— **自动**（中文界面走镜像、其它走官方源）/ **镜像**（rsproxy + 清华源）/ **直连**（crates.io + pypi.org）。
+> 切换后下次安装依赖生效；cargo 的配置会写入 `files/cargo-home/config.toml`。
 
 ### Git
 - 内置 git 2.56.1，不依赖系统 git；首次使用解压约 13MB
@@ -168,7 +167,7 @@ ra.zip      rust-analyzer + rust-src
 - 设置项有限：字号、缩进、换行、终端字号；主题固定
 - 调试器没有线程列表；断点在开始调试时读取，调试过程中增删要重新开始调试
 - 条件断点 / 监视表达式只支持整数与比较、四则、`&& || !`、括号；不支持函数调用、结构体字段路径、字符串比较
-- 软件源按界面语言自动选（中文走镜像，其它走官方源），暂不支持在设置里切换
+- 软件源切换在设置里（自动 / 镜像 / 直连），切换后从下一次安装依赖开始生效
 - clangd 只能同文件跳转；rust-analyzer 冷启动数十秒，且可能被 Android 的 phantom process killer 回收
 - 首次使用 Rust / C / Git 功能时会解压工具链，各自需要几秒到几十秒
 - 不支持多窗口/分屏编辑

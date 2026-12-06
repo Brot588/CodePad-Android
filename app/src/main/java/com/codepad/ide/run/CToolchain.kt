@@ -181,9 +181,8 @@ object CToolchain {
         } else {
             ""
         }
-        // 中文界面走 rsproxy 镜像是为了国内网络；其它语言界面直接连 crates.io。
-        // 两边都留了注释告诉用户怎么换。
-        val sourceBlock = if (Loc.lang == "zh") {
+        // 走镜像还是直连由设置决定（默认按界面语言）
+        val sourceBlock = if (PkgSource.useMirror()) {
             """
             # crates.io 直连在国内基本不可用，默认走 rsproxy 稀疏索引
             # 想改直连：把下面四行删掉（或注释掉）

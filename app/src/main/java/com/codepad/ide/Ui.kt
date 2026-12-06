@@ -124,6 +124,7 @@ import com.codepad.ide.fs.FileNode
 import com.codepad.ide.fs.Project
 import com.codepad.ide.fs.Templates
 import com.codepad.ide.fs.Workspace
+import com.codepad.ide.run.PkgSource
 import java.io.File
 
 private val Bg = Color(0xFF12141A)
@@ -1448,6 +1449,26 @@ private fun IdeDialogs(c: IdeController) {
                         c.terminalFontSize.toString(),
                         { c.changeTerminalFontSize(c.terminalFontSize - 0.5f) },
                         { c.changeTerminalFontSize(c.terminalFontSize + 0.5f) },
+                    )
+                    Text(Loc.t("软件源"), fontSize = 12.sp, color = Color(0xFFD7DCE5))
+                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                        listOf(
+                            PkgSource.AUTO to Loc.t("自动"),
+                            PkgSource.MIRROR to Loc.t("镜像"),
+                            PkgSource.DIRECT to Loc.t("直连"),
+                        ).forEach { (code, label) ->
+                            FilterChip(
+                                selected = c.pkgSource == code,
+                                onClick = { c.choosePkgSource(code) },
+                                label = { Text(label, fontSize = 11.sp) },
+                                modifier = Modifier.padding(end = 6.dp),
+                            )
+                        }
+                    }
+                    Text(
+                        Loc.t("镜像：rsproxy / 清华源；直连：crates.io / pypi.org；自动按界面语言选"),
+                        fontSize = 10.sp,
+                        color = Muted,
                     )
                 }
             },

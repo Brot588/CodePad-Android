@@ -114,6 +114,13 @@ object Loc {
         "自动换行" to "Word wrap",
         "终端字号" to "Terminal font size",
         "语言" to "Language",
+        "软件源" to "Registry",
+        "自动" to "Auto",
+        "镜像" to "Mirror",
+        "直连" to "Direct",
+        "镜像：rsproxy / 清华源；直连：crates.io / pypi.org；自动按界面语言选" to
+            "Mirror: rsproxy / Tsinghua; Direct: crates.io / pypi.org; Auto follows the UI language",
+        "软件源已切换" to "Registry updated",
         "中文" to "中文",
         "English" to "English",
         // 条件断点 / 监视

@@ -15,6 +15,7 @@ import com.codepad.ide.fs.Project
 import com.codepad.ide.fs.Projects
 import com.codepad.ide.fs.Workspace
 import com.codepad.ide.run.CDebugger
+import com.codepad.ide.run.PkgSource
 import com.codepad.ide.run.CToolchain
 import com.codepad.ide.run.DebugBridge
 import com.codepad.ide.run.QuickJs
@@ -1935,6 +1936,15 @@ class IdeController(private val activity: MainActivity) {
 
     // ------------------------------------------------------------- 包管理
 
+    /** 软件源：auto / mirror / direct */
+    var pkgSource by mutableStateOf(PkgSource.get())
+
+    fun choosePkgSource(v: String) {
+        pkgSource = v
+        PkgSource.set(v)
+        toast = Loc.t("软件源已切换")
+    }
+
     /** 已安装的 Python 包（名称 to 版本） */
     var packages by mutableStateOf<List<Pair<String, String>>>(emptyList())
     var packagesLoading by mutableStateOf(false)
@@ -2000,10 +2010,9 @@ class IdeController(private val activity: MainActivity) {
             var msg = ""
             try {
                 ensurePy()
-                // 中文界面用清华镜像（国内快），其它语言直接连 pypi.org
-                val mirror = if (Loc.lang == "zh") null else "https://pypi.org"
+                // 源由设置决定（自动 = 中文走清华、其它走 pypi.org）
                 val out = com.chaquo.python.Python.getInstance()
-                    .getModule("pyinstaller").callAttr("install", want, mirror).toString()
+                    .getModule("pyinstaller").callAttr("install", want, PkgSource.pipIndex()).toString()
                 msg = org.json.JSONObject(out).optString("out", "").trim()
             } catch (t: Throwable) {
                 msg = Loc.t("安装失败：") + (t.message ?: t.javaClass.simpleName)

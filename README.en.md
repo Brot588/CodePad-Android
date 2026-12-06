@@ -89,10 +89,10 @@ the toolchains ship inside the APK, so you can open the app and immediately writ
   `[dependencies]` in `Cargo.toml`. You can of course edit `Cargo.toml` by hand and run `cargo build`
   in the terminal — the result is identical
 
-> **Registry source.** In a Chinese locale CodePad points cargo at the [rsproxy](https://rsproxy.cn) sparse
-> mirror and Python at the Tsinghua PyPI mirror. In any other locale it uses the upstream
-> `crates.io` / `pypi.org` endpoints directly. You can change this by editing
-> `files/cargo-home/config.toml` (cargo) or the `MIRROR` constant in `assets` / `pyinstaller.py` (pip).
+> **Registry source.** Settings → **Registry** offers three choices: **Auto** (mirror in a Chinese
+> UI, upstream otherwise), **Mirror** (rsproxy + Tsinghua) and **Direct** (`crates.io` + `pypi.org`).
+> A change takes effect on the next package operation; cargo's configuration lives in
+> `files/cargo-home/config.toml`.
 
 ### Git
 - Bundled git 2.56.1, independent of the system git; ~13 MB unpacked on first use
@@ -172,6 +172,7 @@ The project still builds without them, but the corresponding runtime features wi
 - Few settings: font size, indent width, word wrap, terminal font size; theme is fixed
 - The debugger has no thread list; breakpoints are read when a session starts, so adding or removing them mid-session requires restarting the debugger
 - Conditional breakpoints and watch expressions support integers, arithmetic, `&& || !` and parentheses only — no function calls, no struct field paths, no string comparison
+- The registry can be switched in Settings (Auto / Mirror / Direct); a change applies from the next package operation onward
 - clangd only jumps within one file; rust-analyzer takes tens of seconds to warm up and may be reclaimed by Android's phantom process killer
 - Rust / C / Git toolchains unpack on first use, taking seconds to tens of seconds
 - No multi-window or split editing
