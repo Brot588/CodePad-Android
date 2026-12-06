@@ -140,6 +140,20 @@ object Loc {
         // 包管理
         "包管理" to "Packages",
         "包管理…" to "Packages…",
+        // Rust 依赖
+        "Rust 依赖" to "Rust dependencies",
+        "Rust 依赖…" to "Rust dependencies…",
+        "读写 Cargo.toml 的 [dependencies]，走 cargo add / remove" to
+            "Edits [dependencies] in Cargo.toml via cargo add / remove",
+        "添加" to "Add",
+        "移除" to "Remove",
+        "依赖 %d 个" to "%d dependencies",
+        "还没有依赖，试试 rand" to "No dependencies yet — try rand",
+        "当前工程没有 Cargo.toml" to "This project has no Cargo.toml",
+        "正在添加 %s …" to "Adding %s …",
+        "正在移除 %s …" to "Removing %s …",
+        "添加失败：" to "Add failed: ",
+        "移除失败：" to "Remove failed: ",
         "安装 / 卸载 Python 第三方包" to "Install / remove Python packages",
         "打开" to "Open",
         "安装" to "Install",

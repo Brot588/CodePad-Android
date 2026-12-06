@@ -437,6 +437,10 @@ fun IdeScreen(c: IdeController) {
                                 onClick = { menuOpen = false; c.openPackages() },
                             )
                             DropdownMenuItem(
+                                text = { Text(Loc.t("Rust 依赖…")) },
+                                onClick = { menuOpen = false; c.openCargoDeps() },
+                            )
+                            DropdownMenuItem(
                                 text = { Text(if (c.webPreviewVisible) Loc.t("收起网页预览") else Loc.t("网页预览（实时）")) },
                                 onClick = { menuOpen = false; c.toggleWebPreviewMenu() },
                             )
@@ -1499,6 +1503,109 @@ private fun IdeDialogs(c: IdeController) {
             },
             dismissButton = { TextButton(onClick = { c.closeDialog() }) { Text(Loc.t("取消")) } },
         )
+
+        "cargoDeps" -> {
+            var query by remember(d) { mutableStateOf("") }
+            AlertDialog(
+                onDismissRequest = { c.closeDialog() },
+                title = { Text(Loc.t("Rust 依赖")) },
+                text = {
+                    Column(Modifier.fillMaxWidth()) {
+                        Text(
+                            Loc.t("读写 Cargo.toml 的 [dependencies]，走 cargo add / remove"),
+                            fontSize = 11.sp,
+                            color = Muted,
+                        )
+                        Row(
+                            Modifier.fillMaxWidth().padding(top = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            OutlinedTextField(
+                                value = query,
+                                onValueChange = { query = it },
+                                singleLine = true,
+                                placeholder = { Text("rand 或 rand 0.8", fontSize = 11.sp) },
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(
+                                onClick = {
+                                    val s = query.trim()
+                                    if (s.isNotEmpty()) {
+                                        query = ""
+                                        c.addCargoDep(s)
+                                    }
+                                },
+                                enabled = !c.cargoDepsLoading,
+                                modifier = Modifier.padding(start = 4.dp),
+                            ) { Text(Loc.t("添加")) }
+                        }
+                        if (c.cargoDepsMessage.isNotEmpty()) {
+                            Text(
+                                c.cargoDepsMessage,
+                                fontSize = 10.sp,
+                                color = Muted,
+                                modifier = Modifier.padding(top = 4.dp).heightIn(max = 90.dp),
+                            )
+                        }
+                        HorizontalDivider(color = Stroke, modifier = Modifier.padding(vertical = 6.dp))
+                        Text(
+                            Loc.t("依赖 %d 个", c.cargoDeps.size),
+                            fontSize = 12.sp,
+                            color = Color(0xFFD7DCE5),
+                        )
+                        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 190.dp).padding(top = 2.dp)) {
+                            items(c.cargoDeps) { row ->
+                                Row(
+                                    Modifier.fillMaxWidth().padding(vertical = 1.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        row.first,
+                                        fontSize = 11.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = Color(0xFFD7DCE5),
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Text(
+                                        row.second,
+                                        fontSize = 11.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = Muted,
+                                        modifier = Modifier.padding(end = 6.dp),
+                                    )
+                                    IconButton(
+                                        onClick = { c.removeCargoDep(row.first) },
+                                        enabled = !c.cargoDepsLoading,
+                                        modifier = Modifier.size(26.dp),
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.Close,
+                                            contentDescription = Loc.t("移除"),
+                                            tint = Muted,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        if (c.cargoDeps.isEmpty() && !c.cargoDepsLoading) {
+                            Text(
+                                Loc.t("还没有依赖，试试 rand"),
+                                fontSize = 11.sp,
+                                color = Muted,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { c.refreshCargoDeps() }, enabled = !c.cargoDepsLoading) {
+                        Text(Loc.t("刷新"))
+                    }
+                },
+                dismissButton = { TextButton(onClick = { c.closeDialog() }) { Text(Loc.t("关闭")) } },
+            )
+        }
 
         "packages" -> {
             var query by remember(d) { mutableStateOf("") }

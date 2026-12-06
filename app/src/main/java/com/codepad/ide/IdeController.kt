@@ -1744,6 +1744,154 @@ class IdeController(private val activity: MainActivity) {
         dialog = name
     }
 
+    // ---------------------------------------------------------- Rust 依赖
+
+    /** 当前 Cargo 工程的依赖：名称 to 版本（只解析 [dependencies] 段） */
+    var cargoDeps by mutableStateOf<List<Pair<String, String>>>(emptyList())
+    var cargoDepsLoading by mutableStateOf(false)
+    var cargoDepsMessage by mutableStateOf("")
+
+    private fun cargoToml(): File? {
+        val dir = project?.dir ?: return null
+        val f = File(dir, "Cargo.toml")
+        return if (f.isFile) f else null
+    }
+
+    fun openCargoDeps() {
+        if (cargoToml() == null) {
+            toast = Loc.t("当前工程没有 Cargo.toml")
+            return
+        }
+        openDialog("cargoDeps")
+        refreshCargoDeps()
+    }
+
+    private fun readCargoDeps(): List<Pair<String, String>> {
+        val f = cargoToml() ?: return emptyList()
+        val out = ArrayList<Pair<String, String>>()
+        var inDeps = false
+        for (raw in f.readLines()) {
+            val line = raw.trim()
+            if (line.startsWith("[") && line.endsWith("]")) {
+                inDeps = line == "[dependencies]"
+                continue
+            }
+            if (!inDeps || line.isEmpty() || line.startsWith("#")) continue
+            val eq = line.indexOf('=')
+            if (eq <= 0) continue
+            val name = line.substring(0, eq).trim().trim('"')
+            val ver = line.substring(eq + 1).trim().trim('"')
+            if (name.isNotEmpty()) out.add(name to ver)
+        }
+        return out
+    }
+
+    fun refreshCargoDeps() {
+        cargoDepsLoading = true
+        cargoDepsMessage = ""
+        Thread({
+            var list: List<Pair<String, String>> = emptyList()
+            var msg = ""
+            try {
+                list = readCargoDeps()
+            } catch (t: Throwable) {
+                msg = Loc.t("读取失败：") + (t.message ?: t.javaClass.simpleName)
+            }
+            ui {
+                cargoDeps = list
+                cargoDepsMessage = msg
+                cargoDepsLoading = false
+            }
+        }, "cargo-list").start()
+    }
+
+    /** 跑 cargo 子命令（cargo add / remove 会自己改 Cargo.toml 并校验版本） */
+    private fun cargoRun(args: List<String>): String {
+        val dir = project?.dir ?: return "no project"
+        val cmd = listOf(File(CToolchain.root, "bin/cargo").absolutePath) + args
+        val pb = ProcessBuilder(cmd)
+        pb.directory(dir)
+        pb.redirectErrorStream(true)
+        pb.environment().putAll(CToolchain.toolEnv())
+        val p = pb.start()
+        val text = p.inputStream.bufferedReader().readText()
+        val code = p.waitFor()
+        return text.trim() + if (code != 0) "\n(exit $code)" else ""
+    }
+
+    fun addCargoDep(spec: String) {
+        val want = spec.trim()
+        if (want.isEmpty() || cargoDepsLoading) return
+        cargoDepsLoading = true
+        cargoDepsMessage = Loc.t("正在添加 %s …", want)
+        Thread({
+            var msg = ""
+            try {
+                // 支持 "rand" / "rand 0.8" / "rand 0.8 --features small_rng"
+                val parts = want.split(Regex("\\s+"))
+                val name = parts[0]
+                val rest = parts.drop(1)
+                val args = ArrayList<String>()
+                args.add("add")
+                args.add(name)
+                var i = 0
+                while (i < rest.size) {
+                    val t = rest[i]
+                    if (t == "--features" && i + 1 < rest.size) {
+                        args.add("--features")
+                        args.add(rest[i + 1])
+                        i += 2
+                        continue
+                    }
+                    if (t.startsWith("--")) {
+                        args.add(t)
+                    } else if (args.size == 2) {
+                        args.add("--vers")
+                        args.add(t)
+                    }
+                    i++
+                }
+                msg = cargoRun(args)
+            } catch (t: Throwable) {
+                msg = Loc.t("添加失败：") + (t.message ?: t.javaClass.simpleName)
+            }
+            val list = try {
+                readCargoDeps()
+            } catch (_: Throwable) {
+                cargoDeps
+            }
+            ui {
+                cargoDeps = list
+                cargoDepsMessage = msg.takeLast(800)
+                cargoDepsLoading = false
+            }
+        }, "cargo-add").start()
+    }
+
+    fun removeCargoDep(name: String) {
+        if (cargoDepsLoading) return
+        cargoDepsLoading = true
+        cargoDepsMessage = Loc.t("正在移除 %s …", name)
+        Thread({
+            var msg = ""
+            try {
+                msg = cargoRun(listOf("remove", name))
+            } catch (t: Throwable) {
+                msg = Loc.t("移除失败：") + (t.message ?: t.javaClass.simpleName)
+            }
+            val list = try {
+                readCargoDeps()
+            } catch (_: Throwable) {
+                cargoDeps
+            }
+            ui {
+                cargoDeps = list
+                cargoDepsMessage = msg.takeLast(800)
+                cargoDepsLoading = false
+            }
+        }, "cargo-rm").start()
+    }
+
     // ------------------------------------------------------- 条件断点 / watch
 
     fun openBreakpointCondition() {
