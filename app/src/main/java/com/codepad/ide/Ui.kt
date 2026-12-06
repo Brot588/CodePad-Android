@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.MoreVert
@@ -368,6 +369,27 @@ fun IdeScreen(c: IdeController) {
                             )
                         }
                     }
+                    // 包管理：Python 包 / Rust 依赖 合成一个入口，点开再选
+                    Box {
+                        var pkgOpen by remember { mutableStateOf(false) }
+                        IconButton(onClick = { pkgOpen = true }) {
+                            Icon(
+                                Icons.Filled.Inventory2,
+                                contentDescription = Loc.t("包管理"),
+                                tint = if (pkgOpen) Green else Muted,
+                            )
+                        }
+                        DropdownMenu(expanded = pkgOpen, onDismissRequest = { pkgOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text(Loc.t("Python 包管理…")) },
+                                onClick = { pkgOpen = false; c.openPackages() },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(Loc.t("Rust 依赖…")) },
+                                onClick = { pkgOpen = false; c.openCargoDeps() },
+                            )
+                        }
+                    }
                     IconButton(onClick = { c.js("CP.requestSave()") }) {
                         Icon(Icons.Filled.Save, contentDescription = Loc.t("保存"), tint = Muted)
                     }
@@ -412,18 +434,6 @@ fun IdeScreen(c: IdeController) {
                         }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             DropdownMenuItem(
-                                text = { Text(Loc.t("切换断点（当前行）")) },
-                                onClick = { menuOpen = false; c.js("CP.toggleBreakpointAtCursor()") },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(Loc.t("断点条件…")) },
-                                onClick = { menuOpen = false; c.openBreakpointCondition() },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(Loc.t("监视表达式…")) },
-                                onClick = { menuOpen = false; c.openWatchExpression() },
-                            )
-                            DropdownMenuItem(
                                 text = { Text(Loc.t("跳转到定义（F12）")) },
                                 onClick = { menuOpen = false; c.js("CP.gotoDefinition()") },
                             )
@@ -431,14 +441,6 @@ fun IdeScreen(c: IdeController) {
                             DropdownMenuItem(
                                 text = { Text(Loc.t("选择运行目标…")) },
                                 onClick = { menuOpen = false; c.chooseRunTarget() },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(Loc.t("包管理…")) },
-                                onClick = { menuOpen = false; c.openPackages() },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(Loc.t("Rust 依赖…")) },
-                                onClick = { menuOpen = false; c.openCargoDeps() },
                             )
                             DropdownMenuItem(
                                 text = { Text(if (c.webPreviewVisible) Loc.t("收起网页预览") else Loc.t("网页预览（实时）")) },
@@ -882,6 +884,15 @@ private fun BottomDock(c: IdeController, panelHeight: Int) {
                 }
             } else {
                 if (c.debugActive) {
+                    // 调试相关的设置放到面板右上角，不用再翻 ⋮ 菜单
+                    DebugTextBtn(Loc.t("断点")) { c.js("CP.toggleBreakpointAtCursor()") }
+                    DebugTextBtn(
+                        Loc.t("条件"),
+                        if (c.debugPaused) Muted else Muted.copy(alpha = 0.35f),
+                    ) { c.openBreakpointCondition() }
+                    DebugTextBtn(Loc.t("监视")) { c.openWatchExpression() }
+                    Box(Modifier.width(1.dp).height(14.dp).background(Stroke))
+                    Spacer(Modifier.width(4.dp))
                     // 按钮位置固定：单步时整个面板不会因为按钮消失/挪位而跳一下。
                     // 单步按钮一直可点：连点几下会把命令排队，程序一条条走完，不会漏掉点击。
                     val on = c.debugPaused
@@ -944,6 +955,18 @@ private fun DebugBtn(
 ) {
     IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(28.dp)) {
         Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(16.dp))
+    }
+}
+
+/** 调试面板右上角的小文字按钮（断点 / 条件 / 监视） */
+@Composable
+private fun DebugTextBtn(label: String, tint: Color = Muted, onClick: () -> Unit) {
+    TextButton(
+        onClick = onClick,
+        contentPadding = PaddingValues(horizontal = 7.dp, vertical = 0.dp),
+        modifier = Modifier.height(26.dp),
+    ) {
+        Text(label, fontSize = 11.sp, color = tint)
     }
 }
 

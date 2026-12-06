@@ -117,6 +117,10 @@ object Loc {
         "中文" to "中文",
         "English" to "English",
         // 条件断点 / 监视
+        "断点" to "Break",
+        "条件" to "Cond",
+        "监视" to "Watch",
+        "Python 包管理…" to "Python packages…",
         "断点条件" to "Breakpoint condition",
         "断点条件…" to "Breakpoint condition…",
         "监视表达式" to "Watch expression",
