@@ -1,13 +1,14 @@
 > [!WARNING]
 > **项目完善中（Experimental / WIP）**
-> 这个项目还在开发中，功能不完整、行为可能随时变化，**不建议现在下载日常使用**。
-> 调试器已支持源码级单步（一次走一行，跳过/进入/跳出），但没有条件断点、watch 表达式；
-> 其余功能（编辑、运行、Git、预览）可用，但同样可能有 bug。
+> 这个项目还在开发中，行为可能随时变化，**不建议用来替代桌面 IDE**。
+> 调试器已可用于 C / C++ / Rust / Python：断点、单步（跳过/进入/跳出）、变量查看都能用，
+> 但没有条件断点、watch 表达式；Step Out 在函数入口处（prologue 尚未落栈）会退化为继续执行。
+> 编辑、运行、Git、预览、包管理可用，但同样可能有 bug。
 > 想尝鲜可以看 Releases，但请当作**实验版本**对待。
 
 # CodePad
 
-> 把 VS Code 的**编辑器**体验搬进 Android 平板：Monaco（VS Code 同款内核）+ 内置 C/C++/Rust/Python/JS 工具链，离线编译、Git 面板、HTML 实时预览。调试（gdbserver + DWARF）仍在完善中。
+> 把 VS Code 的**编辑器**体验搬进 Android 平板：Monaco（VS Code 同款内核）+ 内置 C/C++/Rust/Python/JS 工具链，离线编译、Git 面板、HTML 实时预览、断点调试。
 
 一个**完全离线**的 Android 平板 IDE。不需要网络、不需要 Termux、不需要 root：
 工具链随 APK 一起装好，打开就能写代码、编译、下断点、提交 Git。
@@ -74,6 +75,15 @@
 
 ![断点调试](docs/screenshot-debug.png)
 
+### 包管理
+
+- **Python**：⋮ 菜单 →「包管理…」（也能从「设置 → 包管理」进），输入包名点安装即可，
+  依赖自动递归拉取；包装到 `files/py-site`，运行时自动加入 `sys.path`，装完直接能 `import`
+  - 只装纯 Python wheel（`requests`、`rich`、`flask` 这类）；`numpy`、`pillow` 等需要编译的会提示跳过
+  - 镜像默认清华源；终端也可以用 `pip install <包名>` / `pip list`
+- **Rust**：`cargo` 默认走 rsproxy 稀疏索引，`cargo build` 会正常下载 crates 并编译
+  （终端里直接用 cargo 也可以，已配好链接器与 CA）
+
 ### Git
 - 内置 git 2.56.1，不依赖系统 git；首次使用解压约 13MB
 - 改动列表按状态上色、点文件看单个 diff
@@ -97,11 +107,11 @@
 
 只提供 **arm64-v8a**，要求 Android 8.0+。
 
-`v4.8` 的 APK 校验信息：
+`v5.0` 的 APK 校验信息：
 
 ```
-CodePad-4.8-arm64.apk   219.7 MB (230,376,349 字节)
-SHA-256: a86d3f99c9c6cf83512fd8ff88b1f67efa3b4bc7c2eed364f7fecd65ce68b0e0
+CodePad-5.0-arm64.apk   219.7 MB (230,394,173 字节)
+SHA-256: 69fcad656427ca04c1478f7d21048c2c8ada370724b55970a5b6dac9fe4f9b6f
 ```
 
 APK 约 220MB，因为内置了完整的 C/C++/Rust 工具链。
