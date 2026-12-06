@@ -83,6 +83,12 @@ object CDebugger {
     /** 最近一次停止点的寄存器：停止包里的 x29 / sp / pc 一定与本次停止对应 */
     private var curRegs: LongArray? = null
 
+    /** 条件断点：断点地址 -> 表达式（`i > 3` 这类）；命中后求值为假就直接继续 */
+    private val bpCond = HashMap<Long, String>()
+
+    /** 监视表达式：每次暂停时求值，显示在变量列表最前面 */
+    private var watchExpr = ""
+
     /** 停在致命信号上时记下信号号：继续时要把信号交回进程，否则会一直撞同一个信号 */
     private var pausedSignal = 0
 
@@ -362,7 +368,33 @@ object CDebugger {
             val func = dwarf?.at(rel)
             val line = lineAt(rel)
             val regs = readRegs(gdb, st)
-            val vars = if (regs != null) evalVars(gdb, regs, func, line) else emptyList()
+            // 条件断点：命中但表达式为假时不打扰用户，越过这条指令继续跑。
+            // 必须先 stepOffBreakpoint，否则 continue 会立刻再撞同一条断点。
+            if (st.reason == "breakpoint" && regs != null) {
+                val cond = bpCond[pc]
+                if (cond != null) {
+                    val nv = numericVars(gdb, regs, func, line)
+                    val ok = CondEval.truth(cond, nv)
+                    Log.d(
+                        "CodePadRSP",
+                        "cond=[" + cond + "] nvars=" + nv + " ok=" + ok,
+                    )
+                    if (ok == false) {
+                        stepOffBreakpoint(gdb)
+                        mode = "c"
+                        continue
+                    }
+                }
+            }
+            val baseVars = if (regs != null) evalVars(gdb, regs, func, line) else emptyList()
+            val vars = if (watchExpr.isNotEmpty() && regs != null && func != null) {
+                val w = CondEval.eval(watchExpr, numericVars(gdb, regs, func, line))
+                listOf(
+                    Loc.t("★ %s", watchExpr) to (w?.toString() ?: Loc.t("无法求值")),
+                ) + baseVars
+            } else {
+                baseVars
+            }
             val note = noteFor(st, func, line)
             pausedSignal = if (st.signal in FATAL_SIGNALS) st.signal else 0
             Log.i("CodePadRSP", "stop pc=0x" + java.lang.Long.toHexString(pc) + " line=" + line + " reason=" + st.reason)
@@ -590,6 +622,33 @@ object CDebugger {
                     }
                     continue
                 }
+                if (!sameFunc && startFunc != null) {
+                    // 已经走进被调函数，而 skipCall 又算不出返回地址（帧指针不可靠）：
+                    // 逐指令单步走回调用者函数，别让「单步跳过」钻进被调函数里
+                    var g2 = 0
+                    while (g2++ < 2000) {
+                        val r2 = stepInstr(gdb)
+                        if (r2.exited || r2.error) {
+                            r2.reason = "next"
+                            return r2
+                        }
+                        if (r2.signal != 5) {
+                            r2.reason = "signal"
+                            return r2
+                        }
+                        val pc2 = r2.pc()
+                        if (userBpHit(pc2)) {
+                            r2.reason = "breakpoint"
+                            return r2
+                        }
+                        val f2 = dwarf?.at(pc2 - base)
+                        val ln2 = if (pc2 > 0) lineAt(pc2 - base) else 0
+                        if (f2 != null && f2.low == startFunc.low && ln2 > 0) {
+                            r2.reason = "next"
+                            return r2
+                        }
+                    }
+                }
                 if (startFunc == null) {
                     // 本来就没有源码行可依（停在库里），又没有可用的返回地址：停在这条指令
                     st.reason = "next"
@@ -619,7 +678,35 @@ object CDebugger {
         val regs = curRegs ?: gdb.readRegisters()
         val ret = frameReturn(gdb, regs)
         if (ret == null) {
-            // 没有调用者（main）或调用者在库里：一路跑完
+            // 叶子函数或刚进函数时 prologue 还没把 LR 落栈，x29 仍指向调用者帧，
+            // 帧指针链/栈扫描都拿不到真正的返回地址。这种情况下退化为逐指令单步，
+            // 直到 PC 走出当前函数 —— 这类函数通常只有几条指令，代价很小。
+            val curFunc = dwarf?.at(curPc - base)
+            val mainish = curFunc?.name?.contains("main") == true
+            if (curFunc != null && !mainish) {
+                for (i in 0 until 600) {
+                    val one = stepInstr(gdb)
+                    if (one.error) {
+                        one.reason = "return"
+                        return one
+                    }
+                    if (one.exited) {
+                        one.reason = "return"
+                        return one
+                    }
+                    if (one.signal != 5 && one.signal != 0) {
+                        one.reason = "signal"
+                        return one
+                    }
+                    val f = dwarf?.at(curPc - base)
+                    val ln = if (curPc > 0) lineAt(curPc - base) else 0
+                    if (f != null && f.low != curFunc.low && ln > 0) {
+                        one.reason = "return"
+                        return one
+                    }
+                }
+            }
+            // main 里跳出 = 跑完程序；或单步上限内没走出去
             val st = continueExec(gdb)
             st.reason = when {
                 st.signal != 0 && st.signal != 5 -> "signal"
@@ -1041,6 +1128,71 @@ object CDebugger {
         }
         return out
     }
+
+    // -------- 条件断点 / 监视表达式 --------
+
+    /** 只取值、不格式化的变量表：整数与指针转 Long，供 CondEval 使用 */
+    private fun numericVars(
+        gdb: GdbClient,
+        regs: LongArray,
+        func: DwarfFunc?,
+        line: Int,
+    ): Map<String, Long> {
+        if (func == null) return emptyMap()
+        val frameBase = regs.getOrNull(func.frameBaseReg) ?: 0L
+        val out = HashMap<String, Long>()
+        for (v in func.vars) {
+            if (line > 0 && v.declLine > line && (v.declFile.isEmpty() || v.declFile.endsWith(srcName))) continue
+            try {
+                if (v.location.kind == "reg") {
+                    out[v.name] = regs.getOrNull(v.location.reg) ?: continue
+                    continue
+                }
+                val addr = when (v.location.kind) {
+                    "fbreg" -> frameBase + v.location.offset
+                    "breg" -> (regs.getOrNull(v.location.reg) ?: continue) + v.location.offset
+                    "addr" -> v.location.addr + base
+                    else -> continue
+                }
+                val size = sizeOf(v.typeName)
+                if (size <= 0 || size > 8) continue
+                val bytes = gdb.readMemory(addr, size) ?: continue
+                out[v.name] = bytesToLong(bytes)
+            } catch (_: Throwable) {
+            }
+        }
+        return out
+    }
+
+    private fun bytesToLong(b: ByteArray): Long {
+        var v = 0L
+        for (i in b.indices.reversed()) v = (v shl 8) or (b[i].toLong() and 0xff)
+        return v
+    }
+
+    /** 当前暂停行（没有源码行为 0） */
+    fun currentLine(): Int = lineAt(curPc - base)
+
+    /** 给「当前停住的断点」设条件；expr 为空表示清除。找不到断点返回 false */
+    fun setConditionHere(expr: String): Boolean {
+        val addr = bpAddrs.firstOrNull { it == curPc } ?: return false
+        if (expr.isBlank()) bpCond.remove(addr) else bpCond[addr] = expr.trim()
+        Log.d(
+            "CodePadRSP",
+            "setConditionHere addr=0x" + java.lang.Long.toHexString(addr) + " expr=[" + expr + "]",
+        )
+        return true
+    }
+
+    /** 当前断点上已有的条件（没有则空串） */
+    fun conditionHere(): String =
+        bpAddrs.firstOrNull { it == curPc }?.let { bpCond[it] } ?: ""
+
+    fun setWatchExpression(expr: String) {
+        watchExpr = expr.trim()
+    }
+
+    fun currentWatch(): String = watchExpr
 
     // -------- 结构化取值（结构体 / String / Vec / 数组） --------
 

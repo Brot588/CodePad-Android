@@ -116,6 +116,27 @@ object Loc {
         "语言" to "Language",
         "中文" to "中文",
         "English" to "English",
+        // 条件断点 / 监视
+        "断点条件" to "Breakpoint condition",
+        "断点条件…" to "Breakpoint condition…",
+        "监视表达式" to "Watch expression",
+        "监视表达式…" to "Watch expression…",
+        "应用" to "Apply",
+        "取消" to "Cancel",
+        "作用于当前停住的第 %s 行断点" to "Applies to the breakpoint at line %s",
+        "表达式为真才停下；留空表示取消条件。支持 + - * /、> >= < <= == !=、&& || !、括号" to
+            "Stops only when true; empty clears the condition. Supports + - * /, comparisons, && || !, parentheses",
+        "每次暂停都会求值并显示在变量列表顶部；留空表示取消" to
+            "Evaluated on every pause and shown at the top of the variable list; empty clears it",
+        "条件断点仅支持 C/C++/Rust 调试" to "Conditional breakpoints are for C/C++/Rust only",
+        "监视表达式仅支持 C/C++/Rust 调试" to "Watch expressions are for C/C++/Rust only",
+        "先让程序停在断点上，再设置条件" to "Pause on a breakpoint before setting a condition",
+        "已清除断点条件" to "Breakpoint condition cleared",
+        "断点条件：%s" to "Breakpoint condition: %s",
+        "当前行没有断点，先在这里打个断点" to "No breakpoint here — set one first",
+        "已清除监视表达式" to "Watch expression cleared",
+        "监视：%s" to "Watch: %s",
+        "无法求值" to "n/a",
         // 包管理
         "包管理" to "Packages",
         "包管理…" to "Packages…",

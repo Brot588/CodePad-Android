@@ -416,6 +416,14 @@ fun IdeScreen(c: IdeController) {
                                 onClick = { menuOpen = false; c.js("CP.toggleBreakpointAtCursor()") },
                             )
                             DropdownMenuItem(
+                                text = { Text(Loc.t("断点条件…")) },
+                                onClick = { menuOpen = false; c.openBreakpointCondition() },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(Loc.t("监视表达式…")) },
+                                onClick = { menuOpen = false; c.openWatchExpression() },
+                            )
+                            DropdownMenuItem(
                                 text = { Text(Loc.t("跳转到定义（F12）")) },
                                 onClick = { menuOpen = false; c.js("CP.gotoDefinition()") },
                             )
@@ -1360,6 +1368,8 @@ private fun IdeDialogs(c: IdeController) {
         val initial = when (d) {
             "renameNode" -> c.dialogTarget?.name ?: ""
             "renameProject" -> c.project?.name ?: ""
+            "bpCondition" -> c.currentConditionText()
+            "watch" -> c.currentWatchText()
             else -> ""
         }
         mutableStateOf(TextFieldValue(initial, TextRange(0, initial.length)))
@@ -1425,6 +1435,69 @@ private fun IdeDialogs(c: IdeController) {
                 }
             },
             confirmButton = { TextButton(onClick = { c.closeDialog() }) { Text(Loc.t("完成")) } },
+        )
+
+        "bpCondition" -> AlertDialog(
+            onDismissRequest = { c.closeDialog() },
+            title = { Text(Loc.t("断点条件")) },
+            text = {
+                Column(Modifier.fillMaxWidth()) {
+                    Text(
+                        Loc.t("作用于当前停住的第 %s 行断点", c.currentDebugLine()),
+                        fontSize = 11.sp,
+                        color = Muted,
+                    )
+                    OutlinedTextField(
+                        value = field,
+                        onValueChange = { field = it },
+                        singleLine = true,
+                        placeholder = { Text("i > 3  或  a == 0 && b != 1", fontSize = 11.sp) },
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                    )
+                    Text(
+                        Loc.t("表达式为真才停下；留空表示取消条件。支持 + - * /、> >= < <= == !=、&& || !、括号"),
+                        fontSize = 10.sp,
+                        color = Muted,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    c.applyBreakpointConditionText(field.text)
+                    c.closeDialog()
+                }) { Text(Loc.t("应用")) }
+            },
+            dismissButton = { TextButton(onClick = { c.closeDialog() }) { Text(Loc.t("取消")) } },
+        )
+
+        "watch" -> AlertDialog(
+            onDismissRequest = { c.closeDialog() },
+            title = { Text(Loc.t("监视表达式")) },
+            text = {
+                Column(Modifier.fillMaxWidth()) {
+                    OutlinedTextField(
+                        value = field,
+                        onValueChange = { field = it },
+                        singleLine = true,
+                        placeholder = { Text("i * i 或 total", fontSize = 11.sp) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(
+                        Loc.t("每次暂停都会求值并显示在变量列表顶部；留空表示取消"),
+                        fontSize = 10.sp,
+                        color = Muted,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    c.applyWatchExpressionText(field.text)
+                    c.closeDialog()
+                }) { Text(Loc.t("应用")) }
+            },
+            dismissButton = { TextButton(onClick = { c.closeDialog() }) { Text(Loc.t("取消")) } },
         )
 
         "packages" -> {

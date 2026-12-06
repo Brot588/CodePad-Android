@@ -1744,6 +1744,47 @@ class IdeController(private val activity: MainActivity) {
         dialog = name
     }
 
+    // ------------------------------------------------------- 条件断点 / watch
+
+    fun openBreakpointCondition() {
+        if (!isNativeDebug()) {
+            toast = Loc.t("条件断点仅支持 C/C++/Rust 调试")
+            return
+        }
+        if (!debugPaused) {
+            toast = Loc.t("先让程序停在断点上，再设置条件")
+            return
+        }
+        openDialog("bpCondition")
+    }
+
+    fun openWatchExpression() {
+        if (!isNativeDebug()) {
+            toast = Loc.t("监视表达式仅支持 C/C++/Rust 调试")
+            return
+        }
+        openDialog("watch")
+    }
+
+    fun currentConditionText(): String = if (isNativeDebug()) CDebugger.conditionHere() else ""
+
+    fun currentWatchText(): String = if (isNativeDebug()) CDebugger.currentWatch() else ""
+
+    fun currentDebugLine(): Int = if (isNativeDebug()) CDebugger.currentLine() else 0
+
+    fun applyBreakpointConditionText(expr: String) {
+        if (CDebugger.setConditionHere(expr)) {
+            toast = if (expr.isBlank()) Loc.t("已清除断点条件") else Loc.t("断点条件：%s", expr)
+        } else {
+            toast = Loc.t("当前行没有断点，先在这里打个断点")
+        }
+    }
+
+    fun applyWatchExpressionText(expr: String) {
+        CDebugger.setWatchExpression(expr)
+        toast = if (expr.isBlank()) Loc.t("已清除监视表达式") else Loc.t("监视：%s", expr)
+    }
+
     // ------------------------------------------------------------- 包管理
 
     /** 已安装的 Python 包（名称 to 版本） */
