@@ -28,7 +28,7 @@ import java.util.concurrent.TimeUnit
 object CDebugger {
 
     /** 单条用户单步最多走多少条指令，兜底防止在循环里转不出来 */
-    private const val MAX_INSTR_STEPS = 4000
+    private const val MAX_INSTR_STEPS = 10000
 
     /** 致命信号：停在上面时按「继续」要把信号交回进程（否则会反复撞同一个信号） */
     private val FATAL_SIGNALS = setOf(4, 6, 7, 8, 11, 31)
@@ -241,7 +241,7 @@ object CDebugger {
             }
         }.also { it.isDaemon = true; it.start() }
 
-        portLatch.await(8, TimeUnit.SECONDS)
+        portLatch.await(15, TimeUnit.SECONDS)
         val port = portRef.get()
         if (port <= 0) {
             log(Loc.t("连接 gdbserver 失败"))
@@ -251,13 +251,14 @@ object CDebugger {
         log(Loc.t("gdbserver 端口 %s", port))
         val socket = Socket()
         var connected = false
-        for (attempt in 0 until 40) {
+        // 增加重试次数和超时时间，提高连接成功率
+        for (attempt in 0 until 60) {
             try {
-                socket.connect(InetSocketAddress("127.0.0.1", port), 200)
+                socket.connect(InetSocketAddress("127.0.0.1", port), 500)
                 connected = true
                 break
             } catch (_: Throwable) {
-                Thread.sleep(100)
+                Thread.sleep(150)
             }
         }
         if (!connected) {
@@ -265,11 +266,17 @@ object CDebugger {
             publish("{\"type\":\"exit\",\"code\":1}")
             return
         }
+        // 设置 TCP 选项，减少延迟
+        try {
+            socket.tcpNoDelay = true
+            socket.keepAlive = true
+        } catch (_: Throwable) {
+        }
         val gdb = GdbClient(socket)
         gdb.onConsole = { text -> onOutput?.invoke(text.trimEnd('\n')) }
         client = gdb
 
-        Log.i("CodePadRSP", "qSupported -> " + gdb.send("qSupported:multiprocess+;swbreak+;hwbreak+"))
+        Log.i("CodePadRSP", "qSupported -> " + gdb.send("qSupported:multiprocess+;swbreak+;hwbreak+;vCont+;QThreadEvents+"))
         val stopReply = gdb.send("?")
         Log.i("CodePadRSP", "? -> " + stopReply)
         if (stopReply.startsWith("W") || stopReply.startsWith("X")) {
@@ -291,12 +298,27 @@ object CDebugger {
 
         for (bp in breakpoints) {
             val a = CToolchain.addressForLine(table, bp)
-            if (a != null) bpAddrs.add(base + a) else log(Loc.t("第 %s 行没有可执行代码，已跳过", bp))
+            if (a != null) {
+                val addr = base + a
+                if (addr > 0 && !bpAddrs.contains(addr)) {
+                    bpAddrs.add(addr)
+                }
+            } else {
+                log(Loc.t("第 %s 行没有可执行代码，已跳过", bp))
+            }
         }
+        var bpSuccess = 0
         for (addr in bpAddrs) {
             val reply = gdb.send("Z0,%x,%d".format(addr, BP_KIND))
             Log.i("CodePadRSP", "Z0 0x%x -> %s".format(addr, reply))
-            if (reply != "OK") log(Loc.t("断点设置失败 @0x%x", addr))
+            if (reply == "OK") {
+                bpSuccess++
+            } else {
+                log(Loc.t("断点设置失败 @0x%x", addr))
+            }
+        }
+        if (bpAddrs.isNotEmpty()) {
+            log(Loc.t("已设置 %s/%s 个断点", bpSuccess, bpAddrs.size))
         }
 
         log(Loc.t("已进入调试"))
@@ -316,9 +338,10 @@ object CDebugger {
             }
             val pc = st.pc()
             if (pc <= 0) {
-                log(Loc.t("读取 PC 失败"))
-                publish("{\"type\":\"exit\",\"code\":1}")
-                return
+                // PC 读取失败时尝试继续，而不是直接退出
+                log(Loc.t("警告：读取 PC 失败，尝试继续"))
+                mode = "c"
+                continue
             }
             curPc = pc
             val rel = pc - base
@@ -331,7 +354,8 @@ object CDebugger {
             Log.i("CodePadRSP", "stop pc=0x" + java.lang.Long.toHexString(pc) + " line=" + line + " reason=" + st.reason)
             publish(buildPause(pc, line, func?.name ?: "", vars, st.reason, note))
 
-            val next = queue.poll(600, TimeUnit.SECONDS) ?: "k"
+            // 无限等待用户命令，不再自动超时终止会话
+            val next = queue.take()
             if (next == "k") {
                 stopInferior(gdb)
                 publish("{\"type\":\"exit\",\"code\":0}")
@@ -397,8 +421,10 @@ object CDebugger {
         val st = Stop(gdb.send("c"))
         Log.i("CodePadRSP", "c -> " + st.reply)
         st.reason = reasonOf(st, "breakpoint")
-        readRegs(gdb, st)
-        if (!st.exited && !st.error) curPc = st.pc()
+        if (!st.error) {
+            readRegs(gdb, st)
+            if (!st.exited) curPc = st.pc()
+        }
         return st
     }
 
@@ -558,8 +584,10 @@ object CDebugger {
         if (insertedBpAt(ret) != null) {
             val st = Stop(gdb.send("c"))
             st.reason = "breakpoint"
-            readRegs(gdb, st)
-            if (!st.exited && !st.error) curPc = st.pc()
+            if (!st.error) {
+                readRegs(gdb, st)
+                if (!st.exited) curPc = st.pc()
+            }
             return st
         }
         if (!tempBpInsert(gdb, ret)) {
@@ -573,12 +601,14 @@ object CDebugger {
         }
         val st = Stop(gdb.send("c"))
         tempBpRemove(gdb, ret)
-        if (st.exited || st.error) {
+        if (st.error) {
             st.reason = "return"
             return st
         }
-        readRegs(gdb, st)
-        if (!st.exited && !st.error) curPc = st.pc()
+        if (!st.exited) {
+            readRegs(gdb, st)
+            curPc = st.pc()
+        }
         st.reason = when {
             userBpHit(st.pc()) -> "breakpoint"
             st.signal != 5 -> "signal"
@@ -604,10 +634,12 @@ object CDebugger {
         if (bp != null) disableBp(gdb, bp)
         val st = Stop(gdb.send("s"))
         if (bp != null) enableBp(gdb, bp)
-        if (!st.exited && !st.error) {
+        if (!st.error) {
             readRegs(gdb, st)
-            curPc = st.pc()
-            Log.d("CodePadRSP", "s -> pc=0x" + java.lang.Long.toHexString(curPc))
+            if (!st.exited) {
+                curPc = st.pc()
+                Log.d("CodePadRSP", "s -> pc=0x" + java.lang.Long.toHexString(curPc))
+            }
         }
         return st
     }
@@ -617,10 +649,12 @@ object CDebugger {
         disableBp(gdb, bp)
         val st = Stop(gdb.send("s"))
         enableBp(gdb, bp)
-        if (st.exited || st.error) return st
-        readRegs(gdb, st)
-        curPc = st.pc()
-        if (st.signal != 5) return st
+        if (st.error) return st
+        if (!st.exited) {
+            readRegs(gdb, st)
+            curPc = st.pc()
+        }
+        if (st.exited || st.signal != 5) return st
         return null
     }
 
@@ -678,7 +712,8 @@ object CDebugger {
 
     /** pc（相对加载基址）对应的源码行；0 表示不在当前文件的源码里 */
     private fun lineAt(rel: Long): Int {
-        if (rel <= 0 || table.isEmpty()) return 0
+        if (rel < 0 || table.isEmpty()) return 0
+        if (rel == 0L) return 0
         val func = dwarf?.at(rel)
         if (func != null) {
             // 已知函数：只有本文件的函数才查行号，std / 头文件里的帧不能算到本文件行上
@@ -696,8 +731,9 @@ object CDebugger {
     private fun inOwnText(addr: Long): Boolean {
         if (addr <= 0) return false
         if (textRanges.isEmpty()) {
+            // 没有 maps 信息时，用相对地址启发式判断
             val rel = addr - base
-            return rel in 0x100L..0x4000000L
+            return rel in 0x1000L..0x4000000L
         }
         for (r in textRanges) if (addr >= r.first && addr <= r.last) return true
         return false
@@ -742,16 +778,20 @@ object CDebugger {
         if (insertedBpAt(ret) != null) {
             // 返回地址上本来就有断点，继续就会停在那里
             val r = Stop(gdb.send("c"))
-            readRegs(gdb, r)
-            if (!r.exited && !r.error) curPc = r.pc()
+            if (!r.error) {
+                readRegs(gdb, r)
+                if (!r.exited) curPc = r.pc()
+            }
             return r
         }
         if (!tempBpInsert(gdb, ret)) return null
         val r = Stop(gdb.send("c"))
         tempBpRemove(gdb, ret)
-        if (r.exited || r.error) return r
-        readRegs(gdb, r)
-        if (!r.exited && !r.error) curPc = r.pc()
+        if (r.error) return r
+        if (!r.exited) {
+            readRegs(gdb, r)
+            curPc = r.pc()
+        }
         return r
     }
 
@@ -791,9 +831,13 @@ object CDebugger {
                 val offset = parts[2].toLongOrNull(16) ?: continue
                 val perm = parts.getOrNull(1) ?: ""
                 if (lowest == 0L || start < lowest) lowest = start
-                if (offset == 0L && base == 0L) base = start
+                // PIE 基址：offset 为 0 的段的 start 地址
+                if (offset == 0L) {
+                    if (base == 0L || start < base) base = start
+                }
                 if (perm.contains("x")) exec.add(start until end)
             }
+            // 如果没有找到 offset 为 0 的段，使用最低地址作为基址
             if (base == 0L) base = lowest
             if (base == 0L && exec.isEmpty()) null else Maps(base, exec)
         } catch (t: Throwable) {
@@ -1095,21 +1139,30 @@ object CDebugger {
         sessionQueue?.offer("k")
         // 让旧会话的收尾逻辑失效：它会以为自己还在前台，不能碰新会话的进程和 UI
         sessionId++
-        try {
-            client?.close()
-        } catch (_: Throwable) {
-        }
         cleanup()
     }
 
     private fun stopInferior(gdb: GdbClient) {
         try {
-            gdb.send("k")
+            // 先尝试 vKill（multiprocess 扩展），失败则退回 k
+            val reply = gdb.send("vKill;1")
+            if (reply.startsWith("E")) {
+                gdb.send("k")
+            }
         } catch (_: Throwable) {
+            try {
+                gdb.send("k")
+            } catch (_: Throwable) {
+            }
         }
     }
 
     private fun cleanup() {
+        try {
+            client?.close()
+        } catch (_: Throwable) {
+        }
+        client = null
         try {
             serverPfd?.close()
         } catch (_: Throwable) {
@@ -1131,6 +1184,5 @@ object CDebugger {
             } catch (_: Throwable) {
             }
         }
-        client = null
     }
 }

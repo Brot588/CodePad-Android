@@ -21,17 +21,45 @@ class GdbClient(private val socket: Socket) {
     @Volatile
     var onConsole: ((String) -> Unit)? = null
 
+    /** 最后一次发送的包，用于 NAK 重传 */
+    private var lastPacket: String = ""
+
     private fun checksum(s: String): Int {
         var sum = 0
         for (ch in s) sum = (sum + ch.code) and 0xff
         return sum
     }
 
+    /** RSP 转义：$ # } * 需要转义为 } + (char XOR 0x20) */
+    private fun escape(s: String): String {
+        val sb = StringBuilder(s.length)
+        for (ch in s) {
+            when (ch) {
+                '$', '#', '}', '*' -> {
+                    sb.append('}')
+                    sb.append((ch.code xor 0x20).toChar())
+                }
+                else -> sb.append(ch)
+            }
+        }
+        return sb.toString()
+    }
+
     fun send(command: String): String {
-        val packet = "$$command#%02x".format(checksum(command))
+        val escaped = escape(command)
+        val packet = "$$escaped#%02x".format(checksum(escaped))
+        lastPacket = packet
         out.write(packet.toByteArray(Charsets.US_ASCII))
         out.flush()
         return readPacket()
+    }
+
+    /** NAK 重传：重新发送上一个包 */
+    private fun resend() {
+        if (lastPacket.isNotEmpty()) {
+            out.write(lastPacket.toByteArray(Charsets.US_ASCII))
+            out.flush()
+        }
     }
 
     /** 读一个「真正的回复」：跳过 O 包（目标输出）和 % 通知包 */
@@ -57,17 +85,45 @@ class GdbClient(private val socket: Socket) {
             if (c < 0) throw IOException("gdbserver 连接已关闭")
             when (c) {
                 '+'.code -> continue
-                '-'.code -> continue
+                '-'.code -> {
+                    // 收到 NAK，重传上一个包
+                    resend()
+                    continue
+                }
                 '$'.code -> {
                     val sb = StringBuilder()
+                    var checksum = 0
                     while (true) {
                         val b = input.read()
                         if (b < 0) throw IOException("gdbserver 连接已关闭")
                         if (b == '#'.code) break
-                        sb.append(b.toChar())
+                        // 处理 RSP 转义：} 后面跟的字符 XOR 0x20
+                        if (b == '}'.code) {
+                            val next = input.read()
+                            if (next < 0) throw IOException("gdbserver 连接已关闭")
+                            val unescaped = (next xor 0x20).toChar()
+                            sb.append(unescaped)
+                            checksum = (checksum + '}'.code + next) and 0xff
+                        } else {
+                            sb.append(b.toChar())
+                            checksum = (checksum + b) and 0xff
+                        }
                     }
-                    input.read()
-                    input.read()
+                    // 读取校验和（2 个十六进制字符）
+                    val c1 = input.read()
+                    val c2 = input.read()
+                    if (c1 < 0 || c2 < 0) throw IOException("gdbserver 连接已关闭")
+                    val expected = try {
+                        ((c1.toChar().digitToInt(16) shl 4) or c2.toChar().digitToInt(16))
+                    } catch (_: Throwable) {
+                        -1
+                    }
+                    if (expected >= 0 && expected != checksum) {
+                        // 校验和不匹配，发送 NAK 请求重传
+                        out.write('-'.code)
+                        out.flush()
+                        continue
+                    }
                     out.write('+'.code)
                     out.flush()
                     return sb.toString()
@@ -121,8 +177,10 @@ class GdbClient(private val socket: Socket) {
             val c = text[i]
             if (c == '*' && sb.isNotEmpty() && i + 1 < text.length) {
                 val count = text[i + 1].code - 29
-                val last = sb[sb.length - 1]
-                repeat(count.coerceAtLeast(0)) { sb.append(last) }
+                if (count > 0) {
+                    val last = sb[sb.length - 1]
+                    repeat(count) { sb.append(last) }
+                }
                 i += 2
             } else {
                 sb.append(c)
@@ -133,14 +191,15 @@ class GdbClient(private val socket: Socket) {
     }
 
     private fun hexToText(hex: String): String {
-        val sb = StringBuilder(hex.length / 2)
+        val bytes = ByteArray(hex.length / 2)
         var i = 0
+        var n = 0
         while (i + 1 < hex.length) {
             val b = hex.substring(i, i + 2).toIntOrNull(16) ?: break
-            sb.append(b.toChar())
+            bytes[n++] = b.toByte()
             i += 2
         }
-        return sb.toString()
+        return String(bytes, 0, n, Charsets.UTF_8)
     }
 
     private fun parseLittleEndian(hex: String): Long {
@@ -157,6 +216,14 @@ class GdbClient(private val socket: Socket) {
     }
 
     fun close() {
+        try {
+            input.close()
+        } catch (_: Throwable) {
+        }
+        try {
+            out.close()
+        } catch (_: Throwable) {
+        }
         try {
             socket.close()
         } catch (_: Throwable) {
