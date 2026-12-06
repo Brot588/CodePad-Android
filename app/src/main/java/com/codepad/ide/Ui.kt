@@ -425,6 +425,10 @@ fun IdeScreen(c: IdeController) {
                                 onClick = { menuOpen = false; c.chooseRunTarget() },
                             )
                             DropdownMenuItem(
+                                text = { Text(Loc.t("包管理…")) },
+                                onClick = { menuOpen = false; c.openPackages() },
+                            )
+                            DropdownMenuItem(
                                 text = { Text(if (c.webPreviewVisible) Loc.t("收起网页预览") else Loc.t("网页预览（实时）")) },
                                 onClick = { menuOpen = false; c.toggleWebPreviewMenu() },
                             )
@@ -1406,10 +1410,118 @@ private fun IdeDialogs(c: IdeController) {
                         { c.changeTerminalFontSize(c.terminalFontSize - 0.5f) },
                         { c.changeTerminalFontSize(c.terminalFontSize + 0.5f) },
                     )
+                    HorizontalDivider(color = Stroke, modifier = Modifier.padding(vertical = 6.dp))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(Loc.t("包管理"), fontSize = 12.sp, color = Color(0xFFD7DCE5))
+                            Text(
+                                Loc.t("安装 / 卸载 Python 第三方包"),
+                                fontSize = 10.sp,
+                                color = Muted,
+                            )
+                        }
+                        TextButton(onClick = { c.closeDialog(); c.openPackages() }) { Text(Loc.t("打开")) }
+                    }
                 }
             },
             confirmButton = { TextButton(onClick = { c.closeDialog() }) { Text(Loc.t("完成")) } },
         )
+
+        "packages" -> {
+            var query by remember(d) { mutableStateOf("") }
+            AlertDialog(
+                onDismissRequest = { c.closeDialog() },
+                title = { Text(Loc.t("包管理")) },
+                text = {
+                    Column(Modifier.fillMaxWidth()) {
+                        Text(
+                            Loc.t("Python 第三方包 · 纯 Python wheel，装到 py-site，运行时自动 import"),
+                            fontSize = 11.sp,
+                            color = Muted,
+                        )
+                        Row(
+                            Modifier.fillMaxWidth().padding(top = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            OutlinedTextField(
+                                value = query,
+                                onValueChange = { query = it },
+                                singleLine = true,
+                                placeholder = { Text("requests 或 requests==2.32.3", fontSize = 11.sp) },
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(
+                                onClick = {
+                                    val s = query.trim()
+                                    if (s.isNotEmpty()) {
+                                        query = ""
+                                        c.installPackage(s)
+                                    }
+                                },
+                                enabled = !c.packagesLoading,
+                                modifier = Modifier.padding(start = 4.dp),
+                            ) { Text(Loc.t("安装")) }
+                        }
+                        if (c.packagesMessage.isNotEmpty()) {
+                            Text(
+                                c.packagesMessage,
+                                fontSize = 10.sp,
+                                color = Muted,
+                                modifier = Modifier.padding(top = 4.dp).heightIn(max = 90.dp),
+                            )
+                        }
+                        HorizontalDivider(color = Stroke, modifier = Modifier.padding(vertical = 6.dp))
+                        Text(
+                            Loc.t("已安装 %d 个", c.packages.size),
+                            fontSize = 12.sp,
+                            color = Color(0xFFD7DCE5),
+                        )
+                        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 190.dp).padding(top = 2.dp)) {
+                            items(c.packages) { row ->
+                                Row(
+                                    Modifier.fillMaxWidth().padding(vertical = 1.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        if (row.second.isEmpty()) row.first else "${row.first} ${row.second}",
+                                        fontSize = 11.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = Color(0xFFD7DCE5),
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    IconButton(
+                                        onClick = { c.uninstallPackage(row.first) },
+                                        enabled = !c.packagesLoading,
+                                        modifier = Modifier.size(26.dp),
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.Close,
+                                            contentDescription = Loc.t("卸载"),
+                                            tint = Muted,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        if (c.packages.isEmpty() && !c.packagesLoading) {
+                            Text(
+                                Loc.t("还没有安装第三方包，试试 requests"),
+                                fontSize = 11.sp,
+                                color = Muted,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { c.refreshPackages() }, enabled = !c.packagesLoading) {
+                        Text(Loc.t("刷新"))
+                    }
+                },
+                dismissButton = { TextButton(onClick = { c.closeDialog() }) { Text(Loc.t("关闭")) } },
+            )
+        }
 
         "gitDiscard" -> AlertDialog(
             onDismissRequest = { c.closeDialog() },

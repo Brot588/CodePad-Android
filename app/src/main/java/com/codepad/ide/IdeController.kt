@@ -1744,6 +1744,119 @@ class IdeController(private val activity: MainActivity) {
         dialog = name
     }
 
+    // ------------------------------------------------------------- 包管理
+
+    /** 已安装的 Python 包（名称 to 版本） */
+    var packages by mutableStateOf<List<Pair<String, String>>>(emptyList())
+    var packagesLoading by mutableStateOf(false)
+    var packagesMessage by mutableStateOf("")
+
+    fun openPackages() {
+        openDialog("packages")
+        refreshPackages()
+    }
+
+    /** ChaquoPy 只能在 App 进程里初始化，UI 线程首次调用前确保已 start */
+    private fun ensurePy() {
+        if (!com.chaquo.python.Python.isStarted()) {
+            com.chaquo.python.Python.start(com.chaquo.python.android.AndroidPlatform(App.ctx))
+        }
+    }
+
+    /** 读已安装列表：pyinstaller.list_json() -> {"packages":["requests-2.32.3",...]} */
+    private fun readPackages(): List<Pair<String, String>> {
+        val text = com.chaquo.python.Python.getInstance()
+            .getModule("pyinstaller").callAttr("list_json").toString()
+        val arr = org.json.JSONObject(text).optJSONArray("packages") ?: return emptyList()
+        val out = ArrayList<Pair<String, String>>(arr.length())
+        for (i in 0 until arr.length()) {
+            val raw = arr.optString(i)
+            val cut = raw.lastIndexOf('-')
+            // dist-info 目录名形如 name-1.2.3，最后一段以数字开头才当版本号
+            if (cut > 0 && raw.getOrNull(cut + 1)?.isDigit() == true) {
+                out.add(raw.substring(0, cut) to raw.substring(cut + 1))
+            } else {
+                out.add(raw to "")
+            }
+        }
+        return out
+    }
+
+    fun refreshPackages() {
+        packagesLoading = true
+        packagesMessage = ""
+        Thread({
+            var list: List<Pair<String, String>> = emptyList()
+            var msg = ""
+            try {
+                ensurePy()
+                list = readPackages()
+            } catch (t: Throwable) {
+                msg = Loc.t("读取失败：") + (t.message ?: t.javaClass.simpleName)
+            }
+            ui {
+                packages = list
+                packagesMessage = msg
+                packagesLoading = false
+            }
+        }, "pkg-list").start()
+    }
+
+    fun installPackage(spec: String) {
+        val want = spec.trim()
+        if (want.isEmpty() || packagesLoading) return
+        packagesLoading = true
+        packagesMessage = Loc.t("正在安装 %s …", want)
+        Thread({
+            var msg = ""
+            try {
+                ensurePy()
+                val out = com.chaquo.python.Python.getInstance()
+                    .getModule("pyinstaller").callAttr("install", want).toString()
+                msg = org.json.JSONObject(out).optString("out", "").trim()
+            } catch (t: Throwable) {
+                msg = Loc.t("安装失败：") + (t.message ?: t.javaClass.simpleName)
+            }
+            val list = try {
+                readPackages()
+            } catch (_: Throwable) {
+                packages
+            }
+            ui {
+                packages = list
+                packagesMessage = msg
+                packagesLoading = false
+            }
+        }, "pkg-install").start()
+    }
+
+    fun uninstallPackage(name: String) {
+        if (packagesLoading) return
+        packagesLoading = true
+        packagesMessage = Loc.t("正在卸载 %s …", name)
+        Thread({
+            var msg = ""
+            try {
+                ensurePy()
+                com.chaquo.python.Python.getInstance()
+                    .getModule("pyinstaller").callAttr("uninstall", name)
+                msg = Loc.t("已卸载 %s", name)
+            } catch (t: Throwable) {
+                msg = Loc.t("卸载失败：") + (t.message ?: t.javaClass.simpleName)
+            }
+            val list = try {
+                readPackages()
+            } catch (_: Throwable) {
+                packages
+            }
+            ui {
+                packages = list
+                packagesMessage = msg
+                packagesLoading = false
+            }
+        }, "pkg-uninstall").start()
+    }
+
     fun reloadExtensions() {
         Languages.reload()
         refreshTree()
