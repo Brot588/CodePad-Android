@@ -2000,8 +2000,10 @@ class IdeController(private val activity: MainActivity) {
             var msg = ""
             try {
                 ensurePy()
+                // 中文界面用清华镜像（国内快），其它语言直接连 pypi.org
+                val mirror = if (Loc.lang == "zh") null else "https://pypi.org"
                 val out = com.chaquo.python.Python.getInstance()
-                    .getModule("pyinstaller").callAttr("install", want).toString()
+                    .getModule("pyinstaller").callAttr("install", want, mirror).toString()
                 msg = org.json.JSONObject(out).optString("out", "").trim()
             } catch (t: Throwable) {
                 msg = Loc.t("安装失败：") + (t.message ?: t.javaClass.simpleName)

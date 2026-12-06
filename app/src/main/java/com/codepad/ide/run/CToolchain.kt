@@ -181,6 +181,30 @@ object CToolchain {
         } else {
             ""
         }
+        // 中文界面走 rsproxy 镜像是为了国内网络；其它语言界面直接连 crates.io。
+        // 两边都留了注释告诉用户怎么换。
+        val sourceBlock = if (Loc.lang == "zh") {
+            """
+            # crates.io 直连在国内基本不可用，默认走 rsproxy 稀疏索引
+            # 想改直连：把下面四行删掉（或注释掉）
+            [source.crates-io]
+            replace-with = "rsproxy-sparse"
+
+            [source.rsproxy-sparse]
+            registry = "sparse+https://rsproxy.cn/index/"
+
+            """
+        } else {
+            """
+            # Direct crates.io access (works outside mainland China).
+            # Behind the GFW, swap the four lines below in from the comments:
+            # [source.crates-io]
+            # replace-with = "rsproxy-sparse"
+            # [source.rsproxy-sparse]
+            # registry = "sparse+https://rsproxy.cn/index/"
+
+            """
+        }
         val want = """
             [target.aarch64-linux-android]
             linker = "${rustLinkerScript().absolutePath}"
@@ -188,13 +212,7 @@ object CToolchain {
             [build]
             target = "aarch64-linux-android"
 
-            # crates.io 直连在国内基本不可用，默认走 rsproxy 稀疏索引
-            [source.crates-io]
-            replace-with = "rsproxy-sparse"
-
-            [source.rsproxy-sparse]
-            registry = "sparse+https://rsproxy.cn/index/"
-
+            """.trimIndent() + "\n" + sourceBlock.trimIndent() + "\n" + """
             [net]
             retry = 3
             git-fetch-with-cli = false

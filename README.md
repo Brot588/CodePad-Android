@@ -1,12 +1,13 @@
 > [!WARNING]
-> **项目完善中（Experimental / WIP）**
-> 这个项目还在开发中，行为可能随时变化，**不建议用来替代桌面 IDE**。
+> **项目完善中（Experimental / WIP）**> 这个项目还在开发中，行为可能随时变化，**不建议用来替代桌面 IDE**。
 > 调试器已可用于 C / C++ / Rust / Python：断点、条件断点、监视表达式、单步（跳过/进入/跳出）、变量查看都能用；
 > 没有线程列表；Step Out 在极少数极端场景（递归很深的叶子函数）仍可能退化为继续执行。
 > 编辑、运行、Git、预览、包管理可用，但同样可能有 bug。
 > 想尝鲜可以看 Releases，但请当作**实验版本**对待。
 
 # CodePad
+
+**中文** | [English](README.en.md)
 
 > 把 VS Code 的**编辑器**体验搬进 Android 平板：Monaco（VS Code 同款内核）+ 内置 C/C++/Rust/Python/JS 工具链，离线编译、Git 面板、HTML 实时预览、断点调试。
 
@@ -43,7 +44,7 @@
 - 顶栏 **工程** 菜单：切换 / 新建 / 导入 / 导出 / 重命名 / 删除，一处集中管理
 - 一个工程 = 一个文件夹；资源管理器不再重复显示工程名
 - 文件树支持拖拽移动、文件夹层级、Material 真实图标
-- 模板：空工程 / C / C++·CMake / Python / Rust / Web / 多语言
+- 模板：空工程 / C / C++·CMake / Rust / Python / JavaScript / Shell / Web / 多语言，每个模板自带说明与可直接运行的示例
 - **整包导出/导入 zip**（走系统文件选择器，可存到下载目录）
 
 ![工程菜单](docs/screenshot-project-menu.png)
@@ -64,8 +65,8 @@
 > 跳出可以直接回到调用处。
 
 - 断点：点行号左侧红点，支持条件无、命中高亮
-- **条件断点**：⋮ → 「断点条件…」，写 `i > 3`、`a == 0 && b != 1` 这类表达式，为真才停
-- **监视表达式**：⋮ → 「监视表达式…」，每次暂停都求值，显示在变量列表最上面（`★ total + i = 1`）
+- **条件断点**：调试面板右上角「条件」按钮，写 `i > 3`、`a == 0 && b != 1` 这类表达式，为真才停
+- **监视表达式**：调试面板右上角「监视」按钮，每次暂停都求值，显示在变量列表最上面（`★ total + i = 1`）
 - 步进：继续 / 单步跳过 / 单步进入 / 跳出 / 停止
   - 单步跳过不会钻进 `printf` 之类的库函数：走到 `bl` 时用返回地址下临时断点跑过去
   - 单步进入会进到被调用函数的第一行；跳出从帧指针链取返回地址跑回调用处
@@ -79,12 +80,16 @@
 
 ### 包管理
 
-- **Python**：⋮ 菜单 →「包管理…」（也能从「设置 → 包管理」进），输入包名点安装即可，
+- **Python**：顶栏的包管理按钮（工程图标后面）→「Python 包管理…」，输入包名点安装即可，
   依赖自动递归拉取；包装到 `files/py-site`，运行时自动加入 `sys.path`，装完直接能 `import`
   - 只装纯 Python wheel（`requests`、`rich`、`flask` 这类）；`numpy`、`pillow` 等需要编译的会提示跳过
-  - 镜像默认清华源；终端也可以用 `pip install <包名>` / `pip list`
-- **Rust**：`cargo` 默认走 rsproxy 稀疏索引，`cargo build` 会正常下载 crates 并编译
-  （终端里直接用 cargo 也可以，已配好链接器与 CA）
+  - 终端也可以用 `pip install <包名>` / `pip list`
+- **Rust**：同一个按钮 →「Rust 依赖…」，走 `cargo add` / `cargo remove`，直接改 `Cargo.toml` 的
+  `[dependencies]`。手动在 `Cargo.toml` 里写依赖、在终端 `cargo build` 同样有效
+
+> **软件源**：中文界面默认走 [rsproxy](https://rsproxy.cn) 镜像（Rust）与清华源（Python）；
+> 其它语言界面直接连 `crates.io` / `pypi.org`。要改的话，
+> 编辑 `files/cargo-home/config.toml`（cargo），或 `pyinstaller.py` 里的 `MIRROR`（pip）。
 
 ### Git
 - 内置 git 2.56.1，不依赖系统 git；首次使用解压约 13MB
@@ -163,6 +168,7 @@ ra.zip      rust-analyzer + rust-src
 - 设置项有限：字号、缩进、换行、终端字号；主题固定
 - 调试器没有线程列表；断点在开始调试时读取，调试过程中增删要重新开始调试
 - 条件断点 / 监视表达式只支持整数与比较、四则、`&& || !`、括号；不支持函数调用、结构体字段路径、字符串比较
+- 软件源按界面语言自动选（中文走镜像，其它走官方源），暂不支持在设置里切换
 - clangd 只能同文件跳转；rust-analyzer 冷启动数十秒，且可能被 Android 的 phantom process killer 回收
 - 首次使用 Rust / C / Git 功能时会解压工具链，各自需要几秒到几十秒
 - 不支持多窗口/分屏编辑

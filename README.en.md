@@ -1,0 +1,184 @@
+> [!WARNING]
+> **Work in progress (experimental)**
+> This project is under active development; behaviour may change without notice and it is **not meant to replace a desktop IDE**.
+> Debugging works for C / C++ / Rust / Python: breakpoints, conditional breakpoints, watch expressions, stepping (over / into / out) and variable inspection.
+> There is no thread list, and Step Out may still degrade to "continue" in a few edge cases (deeply nested leaf calls).
+> Editing, running, Git, live preview and package management are usable, but may also have bugs.
+> Try a build from Releases if you are curious, but treat it as a **preview**.
+
+# CodePad
+
+> Bring the **editor** experience of VS Code to an Android tablet: Monaco (the same core VS Code uses) plus built-in C/C++/Rust/Python/JS toolchains — offline builds, a Git panel, live HTML preview and source-level debugging.
+
+A **fully offline** IDE for Android tablets. No network, no Termux, no root:
+the toolchains ship inside the APK, so you can open the app and immediately write code, compile, set breakpoints and commit.
+
+![Main window](docs/screenshot-main.png)
+
+## How it differs from a "mobile code editor"
+
+| | Typical mobile editor | CodePad |
+|---|---|---|
+| Editor | basic highlighting | Monaco (the VS Code core) |
+| Run | scripting languages only | C/C++/Rust/Python/JS/Shell really compile and run |
+| Debug | print statements | gdbserver + DWARF: breakpoints, source-level stepping, variables, program output |
+| Completion | keyword lists | clangd / rust-analyzer (LSP) |
+| Version control | none | bundled git: status / diff / stage / commit |
+
+## Features
+
+### Editing
+- Monaco editor: syntax highlighting, bracket matching, multi-cursor, find & replace
+- Multiple tabs; the title bar shows "file + project" on a single line
+- **Global search**: type in the 🔍 field in the top bar, results stream in as you type (`file:line` + snippet); tap a hit to jump there. Large files, binaries and build directories are skipped automatically
+- **Settings**: editor font size, indent width, word wrap, terminal font size — applied immediately and remembered
+- C/C++ completion and hover (clangd), Rust completion (rust-analyzer, needs a Cargo project)
+- **Go to definition** (F12), including **cross-file** jumps (from `.c` to the declaration in `.h`)
+
+![Global search](docs/screenshot-search.png)
+
+![Settings](docs/screenshot-settings.png)
+
+### Projects
+- **Project** menu in the top bar: switch / create / import / export / rename / delete, all in one place
+- One project = one folder; the explorer no longer repeats the project name
+- File tree with drag-to-move, nested folders and real Material icons
+- Templates: Empty / C / C++·CMake / Rust / Python / JavaScript / Shell / Web / Multi-language
+- **Whole-project zip import/export** through the system file picker
+
+![Project menu](docs/screenshot-project-menu.png)
+
+### Build & run
+- **C / C++**: clang 21 + lld; CMake projects build via `cmake --build`, with multi-target selection
+- **Rust**: rustc 1.100 + cargo; runs `cargo run` when a `Cargo.toml` is present
+- **Python**: CPython (bundled via Chaquopy, full standard library)
+- **JavaScript**: QuickJS
+- **Shell**: a real PTY (JNI `forkpty`) with an xterm.js front end; the prompt shows the current path and git branch on one line, and the panel can clear / restart / collapse
+
+![Terminal](docs/screenshot-terminal.png)
+
+### Debugging
+
+> Breakpoints, source-level stepping, variables and program output all work. In C/C++/Rust a step
+> moves one source line at a time, so lines without statements (`}`, the `i++` of a `for` header)
+> never stall. Stepping into a library call such as `printf` is treated as a step-over, and stepping
+> out returns to the call site.
+
+- Breakpoints: click left of the line number; hits are highlighted
+- **Conditional breakpoints**: the **Cond** button on the debug panel takes an expression such as `i > 3` or `a == 0 && b != 1`, and only stops when it evaluates to true
+- **Watch expressions**: the **Watch** button; evaluated on every pause and shown at the top of the variable list (`★ total + i = 1`)
+- Stepping: continue / step over / step into / step out / stop
+  - Step over never enters library calls like `printf`: at the `bl` it places a temporary breakpoint at the return address and runs there
+  - Step into lands on the first line of the callee; step out follows the frame-pointer chain back to the caller
+  - The panel stays put while stepping (variables and output remain visible); the top bar shows `Step over · main.c:16`
+- Panel: locals on the left, program output on the right (live `printf` output)
+- C/C++/Rust use gdbserver plus a hand-written DWARF reader; Python uses `sys.settrace`; JS uses QuickJS line hooks
+- Rust values expand properly: `String`, `Vec<T>` and struct fields (including Rust's field reordering and pointer MTE tags)
+- Crashes (SIGSEGV and friends) stop on the offending line and report the signal; press continue to end the session
+
+![Breakpoint debugging](docs/screenshot-debug.png)
+
+### Packages
+
+- **Python**: the package button in the top bar (right after the project icon) → *Python packages…*.
+  Type a package name and install; dependencies are resolved recursively. Packages land in
+  `files/py-site`, which is added to `sys.path` at run time, so `import` just works.
+  - Pure-Python wheels only (`requests`, `rich`, `flask`, …); anything that needs compilation (`numpy`, `pillow`) is skipped with a message
+  - The terminal works too: `pip install <name>` / `pip list`
+- **Rust**: same button → *Rust dependencies…*, which drives `cargo add` / `cargo remove` and edits
+  `[dependencies]` in `Cargo.toml`. You can of course edit `Cargo.toml` by hand and run `cargo build`
+  in the terminal — the result is identical
+
+> **Registry source.** In a Chinese locale CodePad points cargo at the [rsproxy](https://rsproxy.cn) sparse
+> mirror and Python at the Tsinghua PyPI mirror. In any other locale it uses the upstream
+> `crates.io` / `pypi.org` endpoints directly. You can change this by editing
+> `files/cargo-home/config.toml` (cargo) or the `MIRROR` constant in `assets` / `pyinstaller.py` (pip).
+
+### Git
+- Bundled git 2.56.1, independent of the system git; ~13 MB unpacked on first use
+- Changed files coloured by status; tap a file for its diff
+- Per-file stage `＋` / unstage `－` / discard `↺` (with confirmation)
+- Stage all, commit staged only, commit history
+
+![Git panel](docs/screenshot-git.png)
+
+### Live preview
+- Opening an `html` / `css` / `js` file shows a preview pane on the right
+- **Unsaved edits are reflected immediately** (an in-memory overlay, nothing written to disk)
+- Collapsible, reopenable from the ⋮ menu; press ▶ for full-screen preview
+
+![Live preview](docs/screenshot-live-preview.png)
+
+## Download
+
+> **Preview build — not for daily use.** The APK installs and runs, but treat it as experimental.
+
+**[⬇ Download the latest release](https://github.com/Brot588/CodePad-Android/releases/latest)**
+
+**arm64-v8a only**, Android 8.0+.
+
+Checksums for `v5.0`:
+
+```
+CodePad-5.0-arm64.apk   219.7 MB (230,394,173 bytes)
+SHA-256: 69fcad656427ca04c1478f7d21048c2c8ada370724b55970a5b6dac9fe4f9b6f
+```
+
+The APK is roughly 220 MB because the full C/C++/Rust toolchain is bundled.
+
+## Building
+
+Requires **JDK 17**, **Android SDK 35** and **Gradle 8.10.2**.
+
+```powershell
+# 1) JDK / SDK already installed
+$env:JAVA_HOME   = "C:\path\to\jdk17"
+$env:ANDROID_HOME = "C:\path\to\android-sdk"
+gradle assembleDebug
+
+# 2) Put the toolchain in ./toolchain (jdk17/ + android-sdk/ + gradle-8.10.2/)
+pwsh -File .\build.ps1
+
+# 3) Or point at an existing toolchain directory
+$env:CODEPAD_TOOLCHAIN = "D:\path\to\toolchain"
+pwsh -File .\build.ps1
+```
+
+`build.ps1` only locates the toolchain, exports the environment and hands over to Gradle — no hard-coded paths.
+
+### ⚠️ The repository does not include the bundled toolchains
+
+The six zips under `app/src/main/assets/` (about 200 MB) are **not committed**:
+
+```
+tc.zip      clang / lld / gdbserver / llvm + sysroot
+rust.zip    rustc + cargo + rustlib
+cmake.zip   cmake + make
+clangd.zip  clangd
+git.zip     git
+ra.zip      rust-analyzer + rust-src
+```
+
+The project still builds without them, but the corresponding runtime features will report
+"toolchain missing". See [docs/c-toolchain.md](docs/c-toolchain.md) for how they are produced
+(extracted from Termux aarch64 packages, with the ELF `DT_RUNPATH` rewritten from
+`/data/data/com.termux/files/usr/lib` to `$ORIGIN/../lib`).
+
+## Known limitations
+
+- **arm64-v8a only**; `targetSdk 28` (needed to `exec` the bundled binaries), so it **cannot be published on Google Play**
+- Best in landscape on a tablet; cramped on a phone
+- Global search matches file contents only — no filename / regex / replace
+- Few settings: font size, indent width, word wrap, terminal font size; theme is fixed
+- The debugger has no thread list; breakpoints are read when a session starts, so adding or removing them mid-session requires restarting the debugger
+- Conditional breakpoints and watch expressions support integers, arithmetic, `&& || !` and parentheses only — no function calls, no struct field paths, no string comparison
+- clangd only jumps within one file; rust-analyzer takes tens of seconds to warm up and may be reclaimed by Android's phantom process killer
+- Rust / C / Git toolchains unpack on first use, taking seconds to tens of seconds
+- No multi-window or split editing
+
+## License
+
+[GPL-3.0](LICENSE).
+
+The APK bundles third-party components including git (GPL-2.0), gdb/gdbserver and make (GPL-3.0).
+See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for copyright and source availability.
