@@ -1816,12 +1816,13 @@ private fun IdeDialogs(c: IdeController) {
                     Text("CodePad ${c.appVersion}", fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "口袋里的 Android IDE：\n" +
-                            "· 工程 = 文件夹，支持整包 zip 导入导出\n" +
-                            "· Monaco 编辑器 + clangd 补全 + 原生 PTY 终端\n" +
-                            "· C / C++ / Rust / Python / JavaScript / Shell 运行\n" +
-                            "· C / C++ / Rust / Python / JS 断点调试\n" +
-                            Loc.t("· 内置 clang、rustc+cargo、cmake"),
+                        Loc.t("口袋里的 Android IDE：") + "\n" +
+                            Loc.t("· 工程 = 文件夹，支持整包 zip 导入导出") + "\n" +
+                            Loc.t("· 代码编辑器：语法高亮、多光标、查找替换") + "\n" +
+                            Loc.t("· clangd 补全 + 原生 PTY 终端") + "\n" +
+                            Loc.t("· C / C++ / Rust / Python / JavaScript / Shell 运行") + "\n" +
+                            Loc.t("· C / C++ / Rust / Python / JS 断点调试") + "\n" +
+                            Loc.t("· 内置 clang、rustc+cargo、cmake、git"),
                         fontSize = 12.sp,
                     )
                 }

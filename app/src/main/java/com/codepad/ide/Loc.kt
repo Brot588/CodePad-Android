@@ -191,10 +191,11 @@ object Loc {
         "关于 CodePad" to "About CodePad",
         "口袋里的 Android IDE：" to "An Android IDE in your pocket:",
         "· 工程 = 文件夹，支持整包 zip 导入导出" to "· A project is just a folder; import/export as zip",
-        "· Monaco 编辑器 + clangd 补全 + 原生 PTY 终端" to "· Monaco editor + clangd completion + real PTY terminal",
+        "· 代码编辑器：语法高亮、多光标、查找替换" to "· Code editor: syntax highlighting, multi-cursor, find & replace",
+        "· clangd 补全 + 原生 PTY 终端" to "· clangd completion + real PTY terminal",
         "· C / C++ / Rust / Python / JavaScript / Shell 运行" to "· Run C / C++ / Rust / Python / JavaScript / Shell",
         "· C / C++ / Rust / Python / JS 断点调试" to "· Breakpoint debugging for C / C++ / Rust / Python / JS",
-        "· 内置 clang、rustc+cargo、cmake" to "· Bundled clang, rustc+cargo, cmake",
+        "· 内置 clang、rustc+cargo、cmake、git" to "· Bundled clang, rustc+cargo, cmake, git",
         "日志" to "Logs",
         // 状态栏
         "编辑器就绪" to "Editor ready",

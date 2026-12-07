@@ -8,7 +8,7 @@
 
 # CodePad
 
-> Bring the **editor** experience of VS Code to an Android tablet: Monaco (the same core VS Code uses) plus built-in C/C++/Rust/Python/JS toolchains — offline builds, a Git panel, live HTML preview and source-level debugging.
+> Bring a desktop-class editing experience to an Android tablet: syntax highlighting, multi-cursor, global search, built-in C/C++/Rust/Python/JS toolchains, offline builds, a Git panel, live HTML preview and source-level debugging.
 
 A **fully offline** IDE for Android tablets. No network, no Termux, no root:
 the toolchains ship inside the APK, so you can open the app and immediately write code, compile, set breakpoints and commit.
@@ -19,7 +19,7 @@ the toolchains ship inside the APK, so you can open the app and immediately writ
 
 | | Typical mobile editor | CodePad |
 |---|---|---|
-| Editor | basic highlighting | Monaco (the VS Code core) |
+| Editor | basic highlighting | syntax highlighting / multi-cursor / find & replace |
 | Run | scripting languages only | C/C++/Rust/Python/JS/Shell really compile and run |
 | Debug | print statements | gdbserver + DWARF: breakpoints, source-level stepping, variables, program output |
 | Completion | keyword lists | clangd / rust-analyzer (LSP) |
@@ -28,7 +28,7 @@ the toolchains ship inside the APK, so you can open the app and immediately writ
 ## Features
 
 ### Editing
-- Monaco editor: syntax highlighting, bracket matching, multi-cursor, find & replace
+- Code editor: syntax highlighting, bracket matching, multi-cursor, find & replace
 - Multiple tabs; the title bar shows "file + project" on a single line
 - **Global search**: type in the 🔍 field in the top bar, results stream in as you type (`file:line` + snippet); tap a hit to jump there. Large files, binaries and build directories are skipped automatically
 - **Settings**: editor font size, indent width, word wrap, terminal font size — applied immediately and remembered
