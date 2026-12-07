@@ -165,8 +165,6 @@ ra.zip      rust-analyzer + rust-src
 |---|---|
 | [docs/RELEASE.md](docs/RELEASE.md) | 发版流程、发版前检查清单、回滚 |
 | [docs/c-toolchain.md](docs/c-toolchain.md) | 内置 C / Rust 工具链的提取与打包方法 |
-| [docs/debug-rsp-fix.md](docs/debug-rsp-fix.md) | 断点调试失效的根因分析与实机验证 |
-| [docs/terminal-stdin-fix.md](docs/terminal-stdin-fix.md) | 终端交互输入（tty / stdin）的修复报告 |
 
 ## 已知限制
 

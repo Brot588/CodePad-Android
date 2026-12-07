@@ -169,8 +169,6 @@ The project still builds without them, but the corresponding runtime features wi
 |---|---|
 | [docs/RELEASE.md](docs/RELEASE.md) | Release process, pre-release checklist, rollback |
 | [docs/c-toolchain.md](docs/c-toolchain.md) | How the bundled C / Rust toolchains are extracted and packaged |
-| [docs/debug-rsp-fix.md](docs/debug-rsp-fix.md) | Root-cause analysis of the broken breakpoint debugging |
-| [docs/terminal-stdin-fix.md](docs/terminal-stdin-fix.md) | Fix report for interactive terminal input (tty / stdin) |
 
 ## Known limitations
 
