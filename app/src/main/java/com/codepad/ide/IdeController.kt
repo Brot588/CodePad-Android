@@ -76,7 +76,16 @@ class IdeController(private val activity: MainActivity) {
 
     private val pendingTerminal = ByteArrayOutputStream()
 
-    val runner = Runner { text -> appendTerminal(text) }
+    /** 有前台任务跑在 PTY 上（▶ 会换成 ■）；Compose 需要它是 state 才会刷新 */
+    var runningTask by mutableStateOf(false)
+        private set
+
+    val runner = Runner(
+        { text -> appendTerminal(text) },
+        { bytes -> appendTerminalBytes(bytes) },
+        { running -> ui { runningTask = running } },
+        { refreshShellPrompt() },
+    )
 
     lateinit var session: TerminalSession
         private set
@@ -495,6 +504,7 @@ class IdeController(private val activity: MainActivity) {
             return
         }
         showTerminal = true
+        bottomTab = TERMINAL_TAB
         ensureTerminal()
         runner.run(f, lang, liveText)
     }
@@ -1265,6 +1275,123 @@ class IdeController(private val activity: MainActivity) {
         activity.launchImportFiles()
     }
 
+    fun startImportFolder() {
+        activity.launchImportFolder()
+    }
+
+    /** 把系统里选中的文件夹复制到当前工程根目录（保留子目录结构） */
+    fun finishImportFolder(treeUri: Uri) {
+        val root = project?.dir
+        if (root == null) {
+            toast = Loc.t("先打开一个工程")
+            return
+        }
+        toast = Loc.t("正在导入文件夹…")
+        Thread({
+            var target: File? = null
+            var created: File? = null
+            var stats = ImportStats()
+            var err: String? = null
+            try {
+                val rootId = android.provider.DocumentsContract.getTreeDocumentId(treeUri)
+                var name = (queryTreeName(treeUri, rootId) ?: "imported").trim()
+                    .replace('/', '-')
+                    .replace('\u0000', '-')
+                if (name.isBlank() || name == "." || name == "..") name = "imported"
+                // 同名目录已存在时用 name (1)、name (2)…，绝不覆盖工程里现有的东西
+                var dst = File(root, name)
+                var i = 1
+                while (dst.exists()) {
+                    dst = File(root, "$name ($i)")
+                    i++
+                }
+                if (!dst.mkdirs() && !dst.isDirectory) {
+                    throw java.io.IOException(Loc.t("无法创建目录"))
+                }
+                created = dst
+                copyDocumentTree(treeUri, rootId, dst, stats)
+                target = dst
+            } catch (t: Throwable) {
+                err = t.message ?: t.javaClass.simpleName
+                created?.let { Workspace.deleteRecursively(it) }
+            }
+            val d = target
+            val st = stats
+            ui {
+                if (d != null) {
+                    refreshTree()
+                    expandFolder(d)
+                    toast = if (st.failed == 0) {
+                        Loc.t("已导入文件夹 %s（%s 个文件）", d.name, st.files)
+                    } else {
+                        Loc.t("已导入文件夹 %s（%s 个文件，%s 个失败）", d.name, st.files, st.failed)
+                    }
+                } else {
+                    toast = Loc.t("导入失败：%s", err ?: "?")
+                }
+            }
+        }, "import-folder").start()
+    }
+
+    private class ImportStats(
+        var files: Int = 0,
+        var failed: Int = 0,
+    )
+
+    /** 用 DocumentsContract 递归：目录建文件夹、文件拷字节；失败数记在 stats 里 */
+    private fun copyDocumentTree(treeUri: Uri, parentId: String, dst: File, stats: ImportStats) {
+        val resolver = App.ctx.contentResolver
+        val children = android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentId)
+        val projection = arrayOf(
+            android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE,
+        )
+        resolver.query(children, projection, null, null, null)?.use { c ->
+            while (c.moveToNext()) {
+                val id = c.getString(0) ?: continue
+                val raw = c.getString(1) ?: continue
+                val name = raw.replace('/', '-').replace('\u0000', '-')
+                if (name.isBlank() || name == "." || name == "..") continue
+                val mime = c.getString(2)
+                if (mime == android.provider.DocumentsContract.Document.MIME_TYPE_DIR) {
+                    val sub = File(dst, name)
+                    if (sub.mkdirs() || sub.isDirectory) {
+                        copyDocumentTree(treeUri, id, sub, stats)
+                    } else {
+                        stats.failed++
+                    }
+                } else {
+                    try {
+                        val docUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(treeUri, id)
+                        val input = resolver.openInputStream(docUri)
+                        if (input == null) {
+                            stats.failed++
+                        } else {
+                            input.use { src ->
+                                File(dst, name).outputStream().use { out -> src.copyTo(out) }
+                            }
+                            stats.files++
+                        }
+                    } catch (_: Throwable) {
+                        // 单个文件失败不影响其它文件
+                        stats.failed++
+                    }
+                }
+            }
+        } ?: throw java.io.IOException(Loc.t("无法读取所选文件夹"))
+    }
+
+    private fun queryTreeName(treeUri: Uri, rootId: String): String? = try {
+        val docUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(treeUri, rootId)
+        App.ctx.contentResolver.query(docUri, null, null, null, null)?.use { c ->
+            val idx = c.getColumnIndex(android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+            if (idx >= 0 && c.moveToFirst()) c.getString(idx) else null
+        }
+    } catch (_: Throwable) {
+        null
+    }
+
     /** 把系统里选中的文件逐个拷进当前工程根目录；重名自动加 -2 / -3 */
     fun finishImportFiles(uris: List<Uri>) {
         val target = project?.dir
@@ -1525,11 +1652,29 @@ class IdeController(private val activity: MainActivity) {
     }
 
     fun terminalInput(bytes: ByteArray) {
-        session.write(bytes)
+        // 有程序在跑时，键盘输入先给它（PTY 程序或 Python 桥）；否则交给交互 shell
+        val input = runner.currentInput
+        if (input != null) input.write(bytes) else if (::session.isInitialized) session.write(bytes)
+    }
+
+    /**
+     * 程序跑完后让交互 shell 重新打印提示符。
+     * 运行程序用的是独立 PTY（或进程内桥），shell 自己并不知道“命令结束了”，
+     * 所以 PS1 不会自动出现；这里清掉半行再送一个空命令，shell 就会重新画提示符。
+     */
+    private fun refreshShellPrompt() {
+        if (!::session.isInitialized || !session.running) return
+        try {
+            // Ctrl+U 会清掉当前行并让 shell 的行编辑器重绘 PS1；
+            // 不要再补回车，否则会多打印一次提示符。
+            session.write("\u0015")
+        } catch (_: Throwable) {
+        }
     }
 
     fun terminalResize(cols: Int, rows: Int) {
         if (cols < 10 || rows < 2) return
+        runner.resizeJob(cols, rows)
         if (::session.isInitialized && session.running) session.resizeCols(cols, rows)
     }
 

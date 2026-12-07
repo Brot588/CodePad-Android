@@ -49,7 +49,7 @@ import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.Input
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowRight
@@ -413,8 +413,8 @@ fun IdeScreen(c: IdeController) {
                             tint = if (c.debugActive) Green else Muted,
                         )
                     }
-                    if (c.runner.canStop) {
-                        IconButton(onClick = { c.runner.stop() }) {
+                    if (c.runningTask) {
+                        IconButton(onClick = { c.stopRun() }) {
                             Icon(Icons.Filled.Stop, contentDescription = Loc.t("停止"), tint = Green)
                         }
                     } else {
@@ -597,14 +597,27 @@ private fun ExplorerPanel(c: IdeController, modifier: Modifier) {
             IconButton(onClick = { c.openDialog("newFolder", c.project?.dir) }, modifier = Modifier.size(28.dp)) {
                 Icon(Icons.Filled.CreateNewFolder, null, tint = Muted, modifier = Modifier.size(15.dp))
             }
-            // 从系统里挑文件拷进工程（不用先打包 zip）
-            IconButton(onClick = { c.startImportFiles() }, modifier = Modifier.size(28.dp)) {
-                Icon(
-                    Icons.Filled.FileDownload,
-                    contentDescription = Loc.t("导入文件"),
-                    tint = Muted,
-                    modifier = Modifier.size(15.dp),
-                )
+            // 导入：文件和文件夹合成一个入口，点开再选
+            Box {
+                var importOpen by remember { mutableStateOf(false) }
+                IconButton(onClick = { importOpen = true }, modifier = Modifier.size(28.dp)) {
+                    Icon(
+                        Icons.Filled.Input,
+                        contentDescription = Loc.t("导入"),
+                        tint = if (importOpen) Green else Muted,
+                        modifier = Modifier.size(15.dp),
+                    )
+                }
+                DropdownMenu(expanded = importOpen, onDismissRequest = { importOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text(Loc.t("导入文件…")) },
+                        onClick = { importOpen = false; c.startImportFiles() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(Loc.t("导入文件夹到当前工程…")) },
+                        onClick = { importOpen = false; c.startImportFolder() },
+                    )
+                }
             }
         }
         HorizontalDivider(color = Stroke)

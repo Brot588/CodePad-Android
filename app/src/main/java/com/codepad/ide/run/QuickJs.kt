@@ -47,6 +47,13 @@ object QuickJs {
     fun eval(code: String, filename: String): String {
         val h = nativeCreate()
         return try {
+            if (QjsInput.loaded) {
+                try {
+                    QjsInput.nativeInstall(h)
+                    nativeEval(h, PRELUDE, "<codepad-prelude>")
+                } catch (_: Throwable) {
+                }
+            }
             nativeEval(h, code, filename)
         } finally {
             try {
@@ -57,4 +64,35 @@ object QuickJs {
     }
 
     fun b64(bytes: ByteArray): String = Base64.encodeToString(bytes, Base64.NO_WRAP)
+
+    /**
+     * 在用户代码之前单独 eval 一遍，这样不会改变用户文件的行号。
+     * print / console.* 走 __cp_emit 实时进终端，readline / prompt 走阻塞式输入。
+     */
+    private const val PRELUDE = """
+(function () {
+  var fmt = function (a) {
+    var out = [];
+    for (var i = 0; i < a.length; i++) {
+      var v = a[i];
+      out.push(typeof v === 'string' ? v : String(v));
+    }
+    return out.join(' ');
+  };
+  globalThis.print = function () { __cp_emit(fmt(arguments) + '\n'); };
+  globalThis.console = {
+    log: globalThis.print,
+    info: globalThis.print,
+    warn: globalThis.print,
+    error: globalThis.print,
+    debug: globalThis.print
+  };
+  globalThis.readline = function () { return __cp_readline(); };
+  globalThis.prompt = function (msg) {
+    if (msg !== undefined && msg !== null) __cp_emit(String(msg));
+    return __cp_readline();
+  };
+  globalThis.input = function (msg) { return globalThis.prompt(msg); };
+})();
+"""
 }

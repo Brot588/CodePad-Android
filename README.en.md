@@ -45,15 +45,17 @@ the toolchains ship inside the APK, so you can open the app and immediately writ
 - File tree with drag-to-move, nested folders and real Material icons
 - Templates: Empty / C / C++·CMake / Rust / Python / JavaScript / Shell / Web / Multi-language
 - **Whole-project zip import/export** through the system file picker
+- **Import a folder into the current project** from the explorer toolbar; its hierarchy is preserved as a subfolder, and a name clash becomes `name (1)` instead of overwriting anything
 
 ![Project menu](docs/screenshot-project-menu.png)
 
 ### Build & run
-- **C / C++**: clang 21 + lld; CMake projects build via `cmake --build`, with multi-target selection
-- **Rust**: rustc 1.100 + cargo; runs `cargo run` when a `Cargo.toml` is present
-- **Python**: CPython (bundled via Chaquopy, full standard library)
-- **JavaScript**: QuickJS
+- **C / C++**: clang 21 + lld; CMake projects build via `cmake --build`, with multi-target selection. Programs run on a real PTY, so `scanf` / `cin` / `fgets` work
+- **Rust**: rustc 1.100 + cargo; runs `cargo run` when a `Cargo.toml` is present, with the same terminal input support
+- **Python**: CPython (bundled via Chaquopy, full standard library); interactive `input()`, with live output
+- **JavaScript**: QuickJS; interactive `readline()` / `prompt()` and live `console.log` output
 - **Shell**: a real PTY (JNI `forkpty`) with an xterm.js front end; the prompt shows the current path and git branch on one line, and the panel can clear / restart / collapse
+- **Prompt returns after every run**: a waiting program stays in the terminal; when it exits (or is stopped) the shell redraws `❯ path`, with no extra Enter needed
 
 ![Terminal](docs/screenshot-terminal.png)
 
@@ -117,11 +119,11 @@ the toolchains ship inside the APK, so you can open the app and immediately writ
 
 **arm64-v8a only**, Android 8.0+.
 
-Checksums for `v5.0`:
+Checksums for `v5.1`:
 
 ```
-CodePad-5.0-arm64.apk   219.7 MB (230,394,173 bytes)
-SHA-256: 69fcad656427ca04c1478f7d21048c2c8ada370724b55970a5b6dac9fe4f9b6f
+CodePad-5.1-arm64.apk   219.8 MB (230,433,567 bytes)
+SHA-256: 50da78455837fe01345caaccb1fa0d815534d7496ee9b9ce8f449f43b9bde4d0
 ```
 
 The APK is roughly 220 MB because the full C/C++/Rust toolchain is bundled.
@@ -172,6 +174,7 @@ The project still builds without them, but the corresponding runtime features wi
 - Few settings: font size, indent width, word wrap, terminal font size; theme is fixed
 - The debugger has no thread list; breakpoints are read when a session starts, so adding or removing them mid-session requires restarting the debugger
 - Conditional breakpoints and watch expressions support integers, arithmetic, `&& || !` and parentheses only — no function calls, no struct field paths, no string comparison
+- Python / JavaScript **debug** sessions still do not support interactive `input()` / `readline()` (run mode does); stopping them only delivers EOF to a blocked stdin, so a pure CPU loop cannot be force-killed
 - The registry can be switched in Settings (Auto / Mirror / Direct); a change applies from the next package operation onward
 - clangd only jumps within one file; rust-analyzer takes tens of seconds to warm up and may be reclaimed by Android's phantom process killer
 - Rust / C / Git toolchains unpack on first use, taking seconds to tens of seconds

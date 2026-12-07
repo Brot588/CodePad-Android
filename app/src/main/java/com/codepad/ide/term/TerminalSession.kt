@@ -28,6 +28,7 @@ class TerminalSession(
         if (!Pty.loaded) return false
         return try {
             val res = Pty.start("/system/bin/sh", arrayOf("sh", "-i"), cwd, env, rows, cols)
+                ?: return false
             val parts = res.split(":")
             fd = parts[0].toInt()
             pid = parts[1].toInt()

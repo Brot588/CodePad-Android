@@ -46,15 +46,17 @@
 - 文件树支持拖拽移动、文件夹层级、Material 真实图标
 - 模板：空工程 / C / C++·CMake / Rust / Python / JavaScript / Shell / Web / 多语言，每个模板自带说明与可直接运行的示例
 - **整包导出/导入 zip**（走系统文件选择器，可存到下载目录）
+- **从系统导入文件夹到当前工程**：选中的目录会作为子目录复制进来，保留层级；同名自动加 ` (1)`，不覆盖已有文件
 
 ![工程菜单](docs/screenshot-project-menu.png)
 
 ### 编译与运行
-- **C / C++**：clang 21 + lld，CMake 工程自动 `cmake --build`，支持多 target 选择
-- **Rust**：rustc 1.100 + cargo，有 `Cargo.toml` 时走 `cargo run`
-- **Python**：CPython（Chaquopy 打包，支持标准库）
-- **JavaScript**：QuickJS
+- **C / C++**：clang 21 + lld，CMake 工程自动 `cmake --build`，支持多 target 选择；程序跑在真实 PTY 上，`scanf` / `cin` / `fgets` 等终端输入可用
+- **Rust**：rustc 1.100 + cargo，有 `Cargo.toml` 时走 `cargo run`；同样支持终端输入
+- **Python**：CPython（Chaquopy 打包，支持标准库）；`input()` 交互输入，输出实时刷新
+- **JavaScript**：QuickJS；`readline()` / `prompt()` / `console.log` 交互与实时输出
 - **Shell**：真实 PTY（JNI forkpty），xterm.js 前端；提示符单行显示当前路径与 git 分支，面板右上可清屏 / 重启 / 收起
+- **运行结束自动回到提示符**：程序等待输入时停在终端；结束（或停止）后 shell 会重新打印 `❯ 路径`，不用手动按回车
 
 ![终端](docs/screenshot-terminal.png)
 
@@ -113,11 +115,11 @@
 
 只提供 **arm64-v8a**，要求 Android 8.0+。
 
-`v5.0` 的 APK 校验信息：
+`v5.1` 的 APK 校验信息：
 
 ```
-CodePad-5.0-arm64.apk   219.7 MB (230,394,173 字节)
-SHA-256: 69fcad656427ca04c1478f7d21048c2c8ada370724b55970a5b6dac9fe4f9b6f
+CodePad-5.1-arm64.apk   219.8 MB (230,433,567 字节)
+SHA-256: 50da78455837fe01345caaccb1fa0d815534d7496ee9b9ce8f449f43b9bde4d0
 ```
 
 APK 约 220MB，因为内置了完整的 C/C++/Rust 工具链。
@@ -167,6 +169,7 @@ ra.zip      rust-analyzer + rust-src
 - 设置项有限：字号、缩进、换行、终端字号；主题固定
 - 调试器没有线程列表；断点在开始调试时读取，调试过程中增删要重新开始调试
 - 条件断点 / 监视表达式只支持整数与比较、四则、`&& || !`、括号；不支持函数调用、结构体字段路径、字符串比较
+- Python / JavaScript 的**调试**会话仍不支持 `input()` / `readline()` 交互（运行已支持）；停止按钮对它们只能让阻塞中的 stdin 收到 EOF，纯 CPU 死循环无法强杀
 - 软件源切换在设置里（自动 / 镜像 / 直连），切换后从下一次安装依赖开始生效
 - clangd 只能同文件跳转；rust-analyzer 冷启动数十秒，且可能被 Android 的 phantom process killer 回收
 - 首次使用 Rust / C / Git 功能时会解压工具链，各自需要几秒到几十秒

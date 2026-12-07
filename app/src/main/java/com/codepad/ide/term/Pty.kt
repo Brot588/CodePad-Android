@@ -18,7 +18,7 @@ object Pty {
         }
     }
 
-    /** 返回 "fd:pid" */
+    /** 返回 "fd:pid"，失败时返回 null（JNI 层返回 NULL） */
     external fun start(
         program: String,
         args: Array<String>,
@@ -26,7 +26,7 @@ object Pty {
         env: Array<String>,
         rows: Int,
         cols: Int,
-    ): String
+    ): String?
 
     external fun resize(fd: Int, rows: Int, cols: Int)
 

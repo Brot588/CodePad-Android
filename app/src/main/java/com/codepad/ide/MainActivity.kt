@@ -37,11 +37,24 @@ class MainActivity : ComponentActivity() {
         androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()
     ) { uris -> if (uris.isNotEmpty()) controller.finishImportFiles(uris) }
 
+    /** 挑一个目录，整个复制进当前工程 */
+    private val importFolderLauncher = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()
+    ) { uri -> if (uri != null) controller.finishImportFolder(uri) }
+
     fun launchImportFiles() {
         try {
             importFilesLauncher.launch(arrayOf("*/*"))
         } catch (t: Throwable) {
             android.util.Log.w("CodePad", "import files launcher failed", t)
+        }
+    }
+
+    fun launchImportFolder() {
+        try {
+            importFolderLauncher.launch(null)
+        } catch (t: Throwable) {
+            android.util.Log.w("CodePad", "import folder launcher failed", t)
         }
     }
 

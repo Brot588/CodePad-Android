@@ -198,6 +198,11 @@ object CDebugger {
             24,
             200,
         )
+        if (ptyRes == null) {
+            log(Loc.t("连接 gdbserver 失败"))
+            publish("{\"type\":\"exit\",\"code\":1}")
+            return
+        }
         val parts = ptyRes.split(":")
         if (parts.size < 2) {
             log(Loc.t("连接 gdbserver 失败"))
