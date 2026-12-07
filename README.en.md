@@ -1,10 +1,7 @@
 > [!WARNING]
 > **Work in progress (experimental)**
 > This project is under active development; behaviour may change without notice and it is **not meant to replace a desktop IDE**.
-> Debugging works for C / C++ / Rust / Python: breakpoints, conditional breakpoints, watch expressions, stepping (over / into / out) and variable inspection.
-> There is no thread list, and Step Out may still degrade to "continue" in a few edge cases (deeply nested leaf calls).
-> Editing, running, Git, live preview and package management are usable, but may also have bugs.
-> Try a build from Releases if you are curious, but treat it as a **preview**.
+> See **Known limitations** below.
 
 # CodePad
 
