@@ -159,6 +159,15 @@ ra.zip      rust-analyzer + rust-src
 生成方法见 [docs/c-toolchain.md](docs/c-toolchain.md)（从 Termux 的 aarch64 包提取，
 并把 ELF 的 `DT_RUNPATH` 从 `/data/data/com.termux/files/usr/lib` 重写为 `$ORIGIN/../lib`）。
 
+## 文档
+
+| 文档 | 内容 |
+|---|---|
+| [docs/RELEASE.md](docs/RELEASE.md) | 发版流程、发版前检查清单、回滚 |
+| [docs/c-toolchain.md](docs/c-toolchain.md) | 内置 C / Rust 工具链的提取与打包方法 |
+| [docs/debug-rsp-fix.md](docs/debug-rsp-fix.md) | 断点调试失效的根因分析与实机验证 |
+| [docs/terminal-stdin-fix.md](docs/terminal-stdin-fix.md) | 终端交互输入（tty / stdin）的修复报告 |
+
 ## 已知限制
 
 - **仅 arm64-v8a**；`targetSdk 28`（为了能 exec 打包的二进制），所以**无法上架 Google Play**
