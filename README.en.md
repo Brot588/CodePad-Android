@@ -169,7 +169,6 @@ The project still builds without them, but the corresponding runtime features wi
 |---|---|
 | [docs/RELEASE.md](docs/RELEASE.md) | Release process, pre-release checklist, rollback |
 | [docs/c-toolchain.md](docs/c-toolchain.md) | How the bundled C / Rust toolchains are extracted and packaged |
-| [docs/ROADMAP.md](docs/ROADMAP.md) | Next-up improvements (CMake project management) and known trade-offs |
 
 ## Known limitations
 
