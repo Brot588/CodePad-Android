@@ -116,11 +116,11 @@ the toolchains ship inside the APK, so you can open the app and immediately writ
 
 **arm64-v8a only**, Android 8.0+.
 
-Checksums for `v5.1`:
+Checksums for `v5.2`:
 
 ```
-CodePad-5.1-arm64.apk   219.8 MB (230,433,567 bytes)
-SHA-256: 50da78455837fe01345caaccb1fa0d815534d7496ee9b9ce8f449f43b9bde4d0
+CodePad-5.2-arm64.apk   219.8 MB (230,438,287 bytes)
+SHA-256: f193ad41a5e98feca012743674e3c03d9551384821797fe410dae02af77c1519
 ```
 
 The APK is roughly 220 MB because the full C/C++/Rust toolchain is bundled.
@@ -183,6 +183,7 @@ The project still builds without them, but the corresponding runtime features wi
 - clangd only jumps within one file; rust-analyzer takes tens of seconds to warm up and may be reclaimed by Android's phantom process killer
 - Rust / C / Git toolchains unpack on first use, taking seconds to tens of seconds
 - No multi-window or split editing
+- Files over 8 MB, binary files (containing NUL bytes) or unreadable files open **read-only** and are never written back — this avoids loading huge files into memory or overwriting the original with a placeholder
 
 ## License
 

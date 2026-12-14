@@ -113,11 +113,11 @@
 
 只提供 **arm64-v8a**，要求 Android 8.0+。
 
-`v5.1` 的 APK 校验信息：
+`v5.2` 的 APK 校验信息：
 
 ```
-CodePad-5.1-arm64.apk   219.8 MB (230,433,567 字节)
-SHA-256: 50da78455837fe01345caaccb1fa0d815534d7496ee9b9ce8f449f43b9bde4d0
+CodePad-5.2-arm64.apk   219.8 MB (230,438,287 字节)
+SHA-256: f193ad41a5e98feca012743674e3c03d9551384821797fe410dae02af77c1519
 ```
 
 APK 约 220MB，因为内置了完整的 C/C++/Rust 工具链。
@@ -179,6 +179,7 @@ ra.zip      rust-analyzer + rust-src
 - clangd 只能同文件跳转；rust-analyzer 冷启动数十秒，且可能被 Android 的 phantom process killer 回收
 - 首次使用 Rust / C / Git 功能时会解压工具链，各自需要几秒到几十秒
 - 不支持多窗口/分屏编辑
+- 超过 8MB、含 NUL 字节（二进制）或读取失败的文件**以只读方式打开**，编辑器不接收写回——避免把整份大文件读进内存、或把提示文本覆盖回原文件
 
 ## 许可证
 
