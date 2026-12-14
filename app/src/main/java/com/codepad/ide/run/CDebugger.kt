@@ -1431,11 +1431,26 @@ object CDebugger {
         }
         serverPfd = null
         if (serverPidRef > 0) {
+            val pid = serverPidRef
+            serverPidRef = 0
             try {
-                com.codepad.ide.term.Pty.kill(serverPidRef)
+                com.codepad.ide.term.Pty.kill(pid)
             } catch (_: Throwable) {
             }
-            serverPidRef = 0
+            // 回收：只 kill 不 waitpid 会留一个僵尸 gdbserver（每次调试占一个 PID 槽位）。
+            // kill 之后 waitpid 会立刻返回，放 daemon 线程里做，不阻塞调用方。
+            try {
+                Thread({
+                    try {
+                        com.codepad.ide.term.Pty.waitFor(pid)
+                    } catch (_: Throwable) {
+                    }
+                }, "gdbserver-reap").also {
+                    it.isDaemon = true
+                    it.start()
+                }
+            } catch (_: Throwable) {
+            }
         }
         // gdbserver 被 kill 后，被调试进程可能还停在 ptrace-stopped 状态
         val ip = inferiorPid
