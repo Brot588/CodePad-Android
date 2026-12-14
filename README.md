@@ -165,6 +165,7 @@ ra.zip      rust-analyzer + rust-src
 |---|---|
 | [docs/RELEASE.md](docs/RELEASE.md) | 发版流程、发版前检查清单、回滚 |
 | [docs/c-toolchain.md](docs/c-toolchain.md) | 内置 C / Rust 工具链的提取与打包方法 |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | 下一步改进计划（CMake 工程管理）与已知取舍 |
 
 ## 已知限制
 
