@@ -220,6 +220,8 @@ class GdbClient(private val socket: Socket) {
             val colon = text.indexOf(':')
             if (colon <= 0) continue
             val index = text.substring(0, colon).toIntOrNull(16) ?: continue
+            // 寄存器号有上下界：越界（例如 "ffffffff" 被解析成 -1）会让下面的数组写入越界崩溃
+            if (index < 0 || index > 4095) continue
             val hex = decodeRle(text.substring(colon + 1))
             // 每个寄存器 8 字节 = 16 个十六进制字符，长度不够说明是短寄存器（如 cpsr），跳过
             if (hex.length < 16) continue
@@ -238,6 +240,8 @@ class GdbClient(private val socket: Socket) {
 
     fun readMemory(addr: Long, len: Int): ByteArray? {
         if (len <= 0) return null
+        // 上限护栏：异常的长度（来自损坏的 DWARF）会把缓冲区撑爆
+        if (len > 1 shl 20) return null
         val reply = send("m%x,%x".format(addr, len))
         if (reply.isEmpty() || reply[0] == 'E') return null
         val want = len * 2

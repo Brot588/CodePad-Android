@@ -29,6 +29,10 @@ const val TERMINAL_TAB = "terminal"
 const val GIT_TAB = "git"
 const val DEBUG_TAB = "debug"
 
+/** zip 导入的护栏：条目数与解压后总量上限，避免压缩炸弹打满存储 */
+private const val MAX_ZIP_ENTRIES = 5000
+private const val MAX_UNZIPPED_BYTES = 512L * 1024 * 1024
+
 @SuppressLint("SetJavaScriptEnabled")
 class IdeController(private val activity: MainActivity) {
 
@@ -222,13 +226,16 @@ class IdeController(private val activity: MainActivity) {
         val newPath = updated.dir.absolutePath
         project = updated
         if (oldPath != newPath) {
+            // 用规范路径 + 分隔符边界判断，避免工程名互为前缀时误改（/Proj 与 /ProjA）
+            val oldDir = p.dir
             fun remap(f: File): File =
-                if (f.absolutePath.startsWith(oldPath)) File(newPath + f.absolutePath.removePrefix(oldPath)) else f
+                if (Workspace.isUnder(f, oldDir)) File(updated.dir, f.relativeTo(oldDir).path) else f
 
             tabs = tabs.map { remap(it) }
             active = active?.let { remap(it) }
             expanded = expanded.map {
-                if (it.startsWith(oldPath)) newPath + it.removePrefix(oldPath) else it
+                val ef = File(it)
+                if (Workspace.isUnder(ef, oldDir)) File(updated.dir, ef.relativeTo(oldDir).path).absolutePath else it
             }.toSet()
             restartTerminal(updated.dir)
         }
@@ -248,6 +255,34 @@ class IdeController(private val activity: MainActivity) {
         val next = projects.firstOrNull() ?: Projects.create(Loc.t("示例工程"), com.codepad.ide.fs.Templates.MULTI)
         switchProject(next)
         toast = Loc.t("工程已删除")
+    }
+
+    /**
+     * 界面销毁时统一收尾：停原生调试、停运行中的程序与 shell、停 clangd、关终端 PTY。
+     * 只关终端会话会留下 gdbserver / clangd / 用户程序这些孤儿进程。
+     */
+    fun shutdown() {
+        try {
+            CDebugger.stop()
+        } catch (_: Throwable) {
+        }
+        try {
+            DebugBridge.reset()
+        } catch (_: Throwable) {
+        }
+        try {
+            runner.stop()
+        } catch (_: Throwable) {
+        }
+        try {
+            lsp?.stop()
+        } catch (_: Throwable) {
+        }
+        lsp = null
+        try {
+            if (::session.isInitialized) session.close()
+        } catch (_: Throwable) {
+        }
     }
 
     // --------------------------------------------------------------- 文件树
@@ -347,6 +382,10 @@ class IdeController(private val activity: MainActivity) {
 
     fun createNode(parent: File, name: String, isDir: Boolean) {
         if (name.isBlank()) return
+        if (!Workspace.validName(name)) {
+            toast = Loc.t("名称不能包含路径分隔符，也不能是 . 或 ..")
+            return
+        }
         try {
             val root = project?.dir ?: return
             if (!Workspace.isUnder(parent, root)) return
@@ -835,8 +874,8 @@ class IdeController(private val activity: MainActivity) {
     private fun previewRelUrl(f: File): String? {
         val root = PreviewFiles.dir ?: project?.dir ?: return null
         val html = resolvePreviewHtml(f) ?: return null
-        if (!html.absolutePath.startsWith(root.absolutePath)) return null
-        val rel = html.absolutePath.removePrefix(root.absolutePath).trimStart('/')
+        if (!Workspace.isUnder(html, root)) return null
+        val rel = Workspace.relativePath(root, html)
         val enc = rel.split('/').joinToString("/") {
             java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20")
         }
@@ -1465,17 +1504,44 @@ class IdeController(private val activity: MainActivity) {
     }
 
     private fun unzipInto(zip: File, dir: File) {
+        val rootPath = try {
+            dir.canonicalPath
+        } catch (_: Throwable) {
+            dir.absolutePath
+        }
+        val base = if (rootPath.endsWith("/")) rootPath else "$rootPath/"
+        var entries = 0
+        var total = 0L
         java.util.zip.ZipInputStream(zip.inputStream().buffered()).use { zis ->
             var e = zis.nextEntry
             while (e != null) {
-                val name = e.name
-                if (!name.contains("..") && !name.startsWith("/")) {
-                    val target = File(dir, name)
-                    if (e.isDirectory) {
-                        target.mkdirs()
-                    } else {
-                        target.parentFile?.mkdirs()
-                        target.outputStream().use { zis.copyTo(it) }
+                if (++entries > MAX_ZIP_ENTRIES) throw java.io.IOException(Loc.t("压缩包条目过多"))
+                // 规范化后再判断归属：`a/../../x` 这类条目 canonicalPath 会解析到工程外，直接跳过
+                val name = e.name.replace('\\', '/').trim().trimStart('/')
+                val target = if (name.isEmpty()) null else File(dir, name)
+                val canon = try {
+                    target?.canonicalPath ?: ""
+                } catch (_: Throwable) {
+                    ""
+                }
+                if (target == null || canon.isEmpty() || !canon.startsWith(base)) {
+                    zis.closeEntry()
+                    e = zis.nextEntry
+                    continue
+                }
+                if (e.isDirectory) {
+                    target.mkdirs()
+                } else {
+                    target.parentFile?.mkdirs()
+                    target.outputStream().use { out ->
+                        val buf = ByteArray(64 * 1024)
+                        while (true) {
+                            val n = zis.read(buf)
+                            if (n <= 0) break
+                            total += n
+                            if (total > MAX_UNZIPPED_BYTES) throw java.io.IOException(Loc.t("压缩包解压后过大"))
+                            out.write(buf, 0, n)
+                        }
                     }
                 }
                 zis.closeEntry()

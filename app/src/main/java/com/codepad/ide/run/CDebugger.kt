@@ -45,6 +45,8 @@ object CDebugger {
     /** 被调试程序的标准输出（gdbserver 会转发到它的 stdout） */
     var onOutput: ((String) -> Unit)? = null
 
+    /** 当前 RSP 连接。清理线程要靠它关 socket 来打断阻塞读，必须跨线程可见 */
+    @Volatile
     private var client: GdbClient? = null
 
     /** 当前会话的命令队列（每次 start 换一个新的，旧会话的残留命令不会串到新会话） */
@@ -267,12 +269,21 @@ object CDebugger {
         var connected = false
         // 增加重试次数和超时时间，提高连接成功率
         for (attempt in 0 until 60) {
+            // 用户点了「停止」或又开了一次调试就不要再重连了
+            if (!running || myId != sessionId) {
+                log(Loc.t("调试已取消"))
+                return
+            }
             try {
                 socket.connect(InetSocketAddress("127.0.0.1", port), 500)
                 connected = true
                 break
             } catch (_: Throwable) {
-                Thread.sleep(150)
+                try {
+                    Thread.sleep(150)
+                } catch (_: InterruptedException) {
+                    return
+                }
             }
         }
         if (!connected) {
@@ -286,6 +297,11 @@ object CDebugger {
             socket.keepAlive = true
         } catch (_: Throwable) {
         }
+        // 握手阶段给个短超时：gdbserver 起得来但协议不回包时，不至于永久挂住调试线程
+        try {
+            socket.soTimeout = 15_000
+        } catch (_: Throwable) {
+        }
         val gdb = GdbClient(socket)
         gdb.onConsole = { text -> onOutput?.invoke(text.trimEnd('\n')) }
         client = gdb
@@ -293,6 +309,11 @@ object CDebugger {
         Log.i("CodePadRSP", "qSupported -> " + gdb.send("qSupported:multiprocess+;swbreak+;hwbreak+;vCont+;QThreadEvents+"))
         val stopReply = gdb.send("?")
         Log.i("CodePadRSP", "? -> " + stopReply)
+        // 握手完成，恢复无限等待：continue 之后可能要等到下一个断点才有回包
+        try {
+            socket.soTimeout = 0
+        } catch (_: Throwable) {
+        }
         if (stopReply.startsWith("W") || stopReply.startsWith("X")) {
             val code = stopReply.drop(1).take(2).toIntOrNull(16) ?: 0
             log(Loc.t("程序退出，退出码 %s", code))

@@ -16,6 +16,31 @@ object Workspace {
     private fun hidden(f: File): Boolean =
         f.name.startsWith(".") || f.name == ".codepad.json"
 
+    /**
+     * 目录项名是否可用：只允许单个层级，不含路径分隔符与 NUL，
+     * 也不允许 "." / ".."。名称里出现 ".." 但不是整个名字（如 `a..b.txt`）仍算合法。
+     */
+    fun validName(name: String): Boolean {
+        val n = name.trim()
+        if (n.isEmpty() || n == "." || n == "..") return false
+        if (n.length > 255) return false
+        return n.none { it == '/' || it == '\\' || it == '\u0000' }
+    }
+
+    /** 规范化绝对路径：解析 "." / ".." 与符号链接，并统一用 "/" 分隔；失败时退回 absolutePath */
+    private fun norm(f: File): String = try {
+        f.canonicalPath.replace('\\', '/')
+    } catch (_: Throwable) {
+        f.absolutePath.replace('\\', '/')
+    }
+
+    /** 是否符号链接（不跟随） */
+    private fun isSymlink(f: File): Boolean = try {
+        java.nio.file.Files.isSymbolicLink(f.toPath())
+    } catch (_: Throwable) {
+        false
+    }
+
     fun children(dir: File): List<File> {
         val all = dir.listFiles() ?: return emptyList()
         return all.filter { !hidden(it) }
@@ -66,38 +91,58 @@ object Workspace {
     }
 
     fun createFile(parent: File, name: String): File {
-        val f = uniqueChild(parent, name.trim())
+        val clean = name.trim()
+        require(validName(clean)) { "invalid name" }
+        val f = uniqueChild(parent, clean)
         f.parentFile?.mkdirs()
         f.createNewFile()
         return f
     }
 
     fun createDir(parent: File, name: String): File {
-        val f = uniqueChild(parent, name.trim())
+        val clean = name.trim()
+        require(validName(clean)) { "invalid name" }
+        val f = uniqueChild(parent, clean)
         f.mkdirs()
         return f
     }
 
     fun rename(file: File, newName: String): File? {
         val clean = newName.trim()
-        if (clean.isEmpty() || clean == file.name) return null
-        val target = File(file.parentFile, clean)
+        if (!validName(clean)) return null
+        if (clean == file.name) return null
+        val parent = file.parentFile ?: return null
+        val target = File(parent, clean)
         if (target.exists()) return null
         return if (file.renameTo(target)) target else null
     }
 
+    /**
+     * 递归删除。遇到符号链接只删链接本身，绝不跟进目标目录——
+     * 工程里 `ln -s` 进来的目录被连带删除是不可逆的数据事故。
+     */
     fun deleteRecursively(file: File) {
+        if (isSymlink(file)) {
+            file.delete()
+            return
+        }
         if (file.isDirectory) file.listFiles()?.forEach { deleteRecursively(it) }
         file.delete()
     }
 
     fun relativePath(root: File, file: File): String {
-        val r = root.absolutePath
-        val p = file.absolutePath
-        return if (p.startsWith(r)) p.removePrefix(r).trimStart('/') else p
+        val r = norm(root)
+        val p = norm(file)
+        val base = if (r.endsWith("/")) r else "$r/"
+        return if (p.startsWith(base)) p.removePrefix(base) else if (p == r) "" else p
     }
 
-    /** 文件是否在某个目录下面（用于删除后清理标签） */
-    fun isUnder(file: File, dir: File): Boolean =
-        file.absolutePath == dir.absolutePath || file.absolutePath.startsWith(dir.absolutePath + "/")
+    /** 文件是否在某个目录下面（用于删除后清理标签）。按规范路径 + 分隔符边界判断，避免 /a/b 误判 /a/bc */
+    fun isUnder(file: File, dir: File): Boolean {
+        val p = norm(file)
+        val r = norm(dir)
+        if (p == r) return true
+        val base = if (r.endsWith("/")) r else "$r/"
+        return p.startsWith(base)
+    }
 }

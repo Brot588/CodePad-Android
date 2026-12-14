@@ -41,6 +41,8 @@ object SearchService {
         val children = dir.listFiles() ?: return
         for (f in children.sortedBy { it.name.lowercase() }) {
             if (hits.size >= MAX_HITS) return
+            // 符号链接不跟进：可能指向工程外，也可能成环导致栈溢出
+            if (isSymlink(f)) continue
             if (f.isDirectory) {
                 if (f.name.startsWith(".") || f.name in skipDirs) continue
                 walk(f, query, cs, hits)
@@ -70,7 +72,6 @@ object SearchService {
             return
         }
         if (text.isEmpty()) return
-        val needle = if (cs) query else query.lowercase()
         var lineNo = 1
         var lineStart = 0
         var idx = 0
@@ -79,8 +80,9 @@ object SearchService {
             val nl = text.indexOf('\n', idx)
             val end = if (nl < 0) text.length else nl
             val line = text.substring(lineStart, end)
-            val hay = if (cs) line else line.lowercase()
-            val col = hay.indexOf(needle)
+            // 直接在原串上做大小写不敏感匹配：先 lowercase 再 indexOf 在个别字符
+            // （İ、ß 等）上会改变长度，导致列号偏移
+            val col = if (cs) line.indexOf(query) else indexOfIgnoreCase(line, query)
             if (col >= 0) {
                 hits.add(Hit(f.absolutePath, lineNo, col + 1, line.trim().take(160)))
             }
@@ -89,5 +91,19 @@ object SearchService {
             lineStart = nl + 1
             idx = nl + 1
         }
+    }
+
+    private fun isSymlink(f: File): Boolean = try {
+        java.nio.file.Files.isSymbolicLink(f.toPath())
+    } catch (_: Throwable) {
+        false
+    }
+
+    private fun indexOfIgnoreCase(hay: String, needle: String): Int {
+        if (needle.isEmpty()) return 0
+        for (i in 0..(hay.length - needle.length)) {
+            if (hay.regionMatches(i, needle, 0, needle.length, ignoreCase = true)) return i
+        }
+        return -1
     }
 }

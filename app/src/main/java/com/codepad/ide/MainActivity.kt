@@ -96,7 +96,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         try {
-            controller.session.close()
+            controller.shutdown()
         } catch (_: Throwable) {
         }
         super.onDestroy()
