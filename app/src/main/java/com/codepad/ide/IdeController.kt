@@ -33,6 +33,9 @@ const val DEBUG_TAB = "debug"
 private const val MAX_ZIP_ENTRIES = 5000
 private const val MAX_UNZIPPED_BYTES = 512L * 1024 * 1024
 
+/** 进编辑器的文件体积上限：再大就只读打开，避免 OOM/ANR 和被误写回 */
+private const val MAX_EDIT_BYTES = 8L * 1024 * 1024
+
 @SuppressLint("SetJavaScriptEnabled")
 class IdeController(private val activity: MainActivity) {
 
@@ -55,6 +58,10 @@ class IdeController(private val activity: MainActivity) {
         private set
     var dirty by mutableStateOf(false)
         private set
+
+    /** 当前标签是否只读打开（二进制 / 超大 / 读取失败）：只读时禁止写回磁盘 */
+    private var readOnlyOpen = false
+    private var readOnlyNotice = ""
 
     // ---------------------------------------------------------------- UI
     var showTerminal by mutableStateOf(true)
@@ -312,9 +319,27 @@ class IdeController(private val activity: MainActivity) {
         active = file
         activeLang = Languages.forFile(file)
         ensureWebPreview(file)
-        val text = Workspace.readText(file)
-        savedText = text
-        liveText = text
+        when (val r = Workspace.readTextChecked(file, MAX_EDIT_BYTES)) {
+            is Workspace.TextRead.Ok -> {
+                readOnlyOpen = false
+                readOnlyNotice = ""
+                savedText = r.text
+                liveText = r.text
+            }
+
+            is Workspace.TextRead.Rejected -> {
+                // 只读打开：把原因写进编辑器，同时禁止保存，避免把提示文本覆盖回原文件
+                readOnlyOpen = true
+                readOnlyNotice = when (r.reason) {
+                    "too-large" -> Loc.t("文件过大（%s），已只读打开", humanSize(r.size))
+                    "binary" -> Loc.t("二进制文件（%s），已只读打开", humanSize(r.size))
+                    else -> Loc.t("无法读取，已只读打开")
+                }
+                val notice = "// " + readOnlyNotice + "\n"
+                savedText = notice
+                liveText = notice
+            }
+        }
         dirty = false
         // 展开父目录链
         var parent = file.parentFile
@@ -361,11 +386,23 @@ class IdeController(private val activity: MainActivity) {
             .put("content", text)
             .put("absPath", f.absolutePath)
         js("CP.load($payload)")
-        statusLine = "${lang.name} · ${f.name}"
+        js("CP.setReadOnly(" + readOnlyOpen + ")")
+        statusLine = if (readOnlyOpen) readOnlyNotice else "${lang.name} · ${f.name}"
+    }
+
+    private fun humanSize(bytes: Long): String = when {
+        bytes >= 1L shl 30 -> String.format(java.util.Locale.US, "%.1f GB", bytes / 1073741824.0)
+        bytes >= 1L shl 20 -> String.format(java.util.Locale.US, "%.1f MB", bytes / 1048576.0)
+        bytes >= 1L shl 10 -> String.format(java.util.Locale.US, "%.0f KB", bytes / 1024.0)
+        else -> "$bytes B"
     }
 
     private fun saveBuffer(text: String?) {
         val f = active ?: return
+        if (readOnlyOpen) {
+            toast = Loc.t("该文件为只读打开，已阻止写入")
+            return
+        }
         val content = text ?: liveText
         try {
             Workspace.writeText(f, content)

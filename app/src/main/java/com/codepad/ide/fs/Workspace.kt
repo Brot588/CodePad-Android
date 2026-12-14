@@ -71,6 +71,40 @@ object Workspace {
         "// 无法读取: ${t.message}"
     }
 
+    /**
+     * 给"编辑并回写"场景用的读取：必须能区分"可安全编辑"和"只能只读"。
+     * 超过 [maxBytes]、含 NUL（二进制）、读失败都返回 Rejected——否则会出现
+     * 把错误提示当正文写回磁盘、或把上百 MB 文件读进内存的后果。
+     */
+    sealed class TextRead {
+        data class Ok(val text: String) : TextRead()
+        data class Rejected(val reason: String, val size: Long = 0L) : TextRead()
+    }
+
+    fun readTextChecked(file: File, maxBytes: Long): TextRead {
+        val size = try {
+            file.length()
+        } catch (_: Throwable) {
+            0L
+        }
+        if (size > maxBytes) return TextRead.Rejected("too-large", size)
+        val bytes = try {
+            file.readBytes()
+        } catch (_: Throwable) {
+            return TextRead.Rejected("unreadable", size)
+        }
+        if (bytes.isEmpty()) return TextRead.Ok("")
+        val probe = minOf(bytes.size, 8000)
+        for (i in 0 until probe) {
+            if (bytes[i] == 0.toByte()) return TextRead.Rejected("binary", size)
+        }
+        return try {
+            TextRead.Ok(String(bytes, Charsets.UTF_8))
+        } catch (_: Throwable) {
+            TextRead.Rejected("unreadable", size)
+        }
+    }
+
     fun writeText(file: File, text: String) {
         file.parentFile?.mkdirs()
         file.writeText(text)
