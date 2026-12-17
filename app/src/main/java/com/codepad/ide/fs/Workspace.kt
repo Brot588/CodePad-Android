@@ -17,6 +17,31 @@ object Workspace {
         f.name.startsWith(".") || f.name == ".codepad.json"
 
     /**
+     * .gitignore 的某一行是否已经忽略 [name] 这个目录。
+     * 只认目录级写法（`build`、`build/`、`/build` 等）；注释、否定规则（`!build`）与其他名字不算。
+     */
+    fun hasIgnoreRule(lines: List<String>, name: String): Boolean = lines.any { raw ->
+        val s = raw.trim()
+        if (s.isEmpty() || s.startsWith("#") || s.startsWith("!")) return@any false
+        var p = s.trimEnd('/')
+        while (p.startsWith("/")) p = p.drop(1)
+        while (p.startsWith("./")) p = p.drop(2)
+        p == name || p == "**/$name" || p == "$name/**" || p == "**/$name/**"
+    }
+
+    /** 确保工程内的 [name] 目录被 .gitignore 忽略；文件不存在就创建，已有规则则不动 */
+    fun ensureIgnored(projectDir: File, name: String) {
+        try {
+            val f = File(projectDir, ".gitignore")
+            val text = if (f.isFile) f.readText() else ""
+            if (hasIgnoreRule(text.lines(), name)) return
+            val prefix = if (text.isEmpty() || text.endsWith("\n")) "" else "\n"
+            f.writeText(text + prefix + "/$name\n")
+        } catch (_: Throwable) {
+        }
+    }
+
+    /**
      * 目录项名是否可用：只允许单个层级，不含路径分隔符与 NUL，
      * 也不允许 "." / ".."。名称里出现 ".." 但不是整个名字（如 `a..b.txt`）仍算合法。
      */

@@ -146,7 +146,7 @@ object CDebugger {
                 return
             }
         }
-        val buildDir = File(App.ctx.filesDir, "build").apply { mkdirs() }
+        val buildDir = Products.dirOf(source, rust = rust)
         var exe = File(buildDir, source.nameWithoutExtension + if (rust) ".rs.dbg" else ".debug")
         var ok: Boolean
         val cmakeRoot = if (rust) null else CToolchain.cmakeRootOf(source)

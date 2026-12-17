@@ -363,6 +363,14 @@ fun IdeScreen(c: IdeController) {
                                 onClick = { projectOpen = false; c.startExport() },
                             )
                             DropdownMenuItem(
+                                text = { Text(Loc.t("导出当前工程（含构建产物）")) },
+                                onClick = { projectOpen = false; c.startExport(includeProducts = true) },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(Loc.t("清理构建产物…")) },
+                                onClick = { projectOpen = false; c.openDialog("cleanProducts") },
+                            )
+                            DropdownMenuItem(
                                 text = { Text(Loc.t("重命名当前工程…")) },
                                 onClick = { projectOpen = false; c.openDialog("renameProject") },
                             )
@@ -1828,6 +1836,19 @@ private fun IdeDialogs(c: IdeController) {
                 }
             },
             confirmButton = { TextButton(onClick = { c.closeDialog() }) { Text(Loc.t("好")) } },
+        )
+
+        "cleanProducts" -> AlertDialog(
+            onDismissRequest = { c.closeDialog() },
+            title = { Text(Loc.t("清理构建产物")) },
+            text = { Text(Loc.t("将删除当前工程内 build/ 与 target/ 下的全部生成物，源码和 .gitignore 不受影响，重新运行时会再次生成。")) },
+            confirmButton = {
+                TextButton(onClick = {
+                    c.cleanProducts()
+                    c.closeDialog()
+                }) { Text(Loc.t("清理"), color = Color(0xFFFF6B6B)) }
+            },
+            dismissButton = { TextButton(onClick = { c.closeDialog() }) { Text(Loc.t("取消")) } },
         )
 
         "deleteProject" -> AlertDialog(

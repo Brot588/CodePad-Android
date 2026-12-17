@@ -156,6 +156,7 @@ object Templates {
     private fun cReadme(): String = """
         ## 运行
         右上角 ▶ 编译并运行 `main.c`（clang + lld，自动带 `-g`）。
+        产物在工程内的 `build/main.c.bin`（首次生成后自动写进 `.gitignore`）。
 
         ## 调试
         行号左侧点一下设断点 → 点 🐞。停住后可以单步跳过 / 进入 / 跳出；
@@ -169,6 +170,7 @@ object Templates {
     private fun cppReadme(name: String): String = """
         ## 运行
         右上角 ▶ 走 CMake：自动 `cmake -B build && cmake --build build` 再运行。
+        产物在工程内的 `build/`（被 `.gitignore` 忽略）。
 
         ## 调试
         行号左侧下断点 → 🐞。C++ 变量（`std::vector`、结构体）能展开看。
@@ -225,6 +227,7 @@ object Templates {
     private fun rustReadme(name: String): String = """
         ## 运行
         右上角 ▶ 走 `cargo run`。第一次会解压 Rust 工具链（几十秒）。
+        单文件运行与 cargo 的产物都在工程内的 `target/`（被 `.gitignore` 忽略）。
 
         ## 依赖
         工具栏包管理按钮 →「Rust 依赖…」，或终端 `cargo add rand`。

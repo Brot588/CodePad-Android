@@ -247,7 +247,7 @@ class Runner(
                     runCTcc(content, file, start)
                     return@Thread
                 }
-                val buildDir = File(App.ctx.filesDir, "build").apply { mkdirs() }
+                val buildDir = Products.dirOf(file)
                 val exe = File(buildDir, file.nameWithoutExtension + ".c.bin")
                 val (ok, out) = CToolchain.compile(file, exe)
                 if (out.isNotBlank()) sink(out.replace("\n", "\r\n"))
@@ -322,7 +322,7 @@ class Runner(
                     finish(1, System.currentTimeMillis() - start)
                     return@Thread
                 }
-                val buildDir = File(App.ctx.filesDir, "build").apply { mkdirs() }
+                val buildDir = Products.dirOf(file)
                 val exe = File(buildDir, file.nameWithoutExtension + ".cpp.bin")
                 val (ok, out) = CToolchain.compileCpp(file, exe)
                 if (out.isNotBlank()) sink(out.replace("\n", "\r\n"))
@@ -400,7 +400,7 @@ class Runner(
                     return@Thread
                 }
 
-                val buildDir = File(App.ctx.filesDir, "build").apply { mkdirs() }
+                val buildDir = Products.dirOf(file, rust = true)
                 val exe = File(buildDir, file.nameWithoutExtension + ".rs.bin")
                 buildDir.listFiles()?.forEach { f ->
                     if (f.name.startsWith(exe.name + ".")) f.deleteRecursively()

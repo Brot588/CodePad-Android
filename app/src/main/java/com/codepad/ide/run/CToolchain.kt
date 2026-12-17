@@ -401,9 +401,12 @@ object CToolchain {
                     .put("arguments", args)
             )
         }
+        val rootPath = projectRoot.absolutePath.trimEnd('/') + "/"
         projectRoot.walkTopDown().forEach { f ->
             if (f.isFile && (f.name.endsWith(".c") || f.name.endsWith(".cpp") || f.name.endsWith(".cc") || f.name.endsWith(".cxx"))) {
-                if (!f.absolutePath.contains("/build-") && !f.absolutePath.contains("/target/")) add(f)
+                // 工程内的构建产物目录（build/、target/）和旧的 build-* 目录不是源码
+                val rel = f.absolutePath.replace('\\', '/').removePrefix(rootPath.replace('\\', '/'))
+                if (!Products.isProductPath(rel)) add(f)
             }
         }
         File(dir, "compile_commands.json").writeText(entries.toString())
@@ -537,8 +540,8 @@ object CToolchain {
     /** 配置 + 构建，成功返回可执行文件 */
     fun buildCmake(sourceDir: File, log: (String) -> Unit): File? {
         if (!ensureCmake(log)) return null
-        val buildDir = File(App.ctx.filesDir, "build/cmake-" + sourceDir.name)
-        buildDir.mkdirs()
+        // 产物落在工程自己的 build/ 下（模板 .gitignore 也是按 /build 写的）
+        val buildDir = Products.cmakeDir(sourceDir)
         val cmake = File(root, "bin/cmake").absolutePath
         val env = cmakeEnv()
 

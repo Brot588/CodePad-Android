@@ -14,6 +14,7 @@ import com.codepad.ide.fs.FileNode
 import com.codepad.ide.fs.Project
 import com.codepad.ide.fs.Projects
 import com.codepad.ide.fs.Workspace
+import com.codepad.ide.run.Products
 import com.codepad.ide.run.CDebugger
 import com.codepad.ide.run.PkgSource
 import com.codepad.ide.run.CToolchain
@@ -94,7 +95,13 @@ class IdeController(private val activity: MainActivity) {
     val runner = Runner(
         { text -> appendTerminal(text) },
         { bytes -> appendTerminalBytes(bytes) },
-        { running -> ui { runningTask = running } },
+        { running ->
+            ui {
+                runningTask = running
+                // 编译产物现在落在工程的 build/ 或 target/ 下；程序一开始跑就刷新资源管理器让它显示出来
+                if (running) refreshTree()
+            }
+        },
         { refreshShellPrompt() },
     )
 
@@ -790,6 +797,8 @@ class IdeController(private val activity: MainActivity) {
         when (o.optString("type")) {
             "pause" -> {
                 debugPaused = true
+                // 编译/调试产物落进工程 build/ 后，首次停下时刷新资源管理器让它可见
+                if (!debugStarted) refreshTree()
                 debugStarted = true
                 debugReason = when (o.optString("reason")) {
                     "breakpoint" -> Loc.t("断点")
@@ -815,7 +824,10 @@ class IdeController(private val activity: MainActivity) {
             }
             "exit" -> {
                 debugPaused = false
-                if (isNativeDebug()) endDebug(Loc.t("已结束"))
+                if (isNativeDebug()) {
+                    refreshTree()
+                    endDebug(Loc.t("已结束"))
+                }
             }
         }
     }
@@ -1275,13 +1287,13 @@ class IdeController(private val activity: MainActivity) {
     }
     // ------------------------------------------------------- 导出 / 导入
 
-    /** 打包当前工程到缓存，然后让用户选保存位置 */
-    fun startExport() {
+    /** 打包当前工程到缓存，然后让用户选保存位置。[includeProducts] 为 false 时跳过 build/ 与 target/ */
+    fun startExport(includeProducts: Boolean = false) {
         val p = project ?: return
         Thread({
             try {
                 val zip = File(App.ctx.cacheDir, "${p.dir.name}.zip")
-                zipDir(p.dir, zip)
+                zipDir(p.dir, zip, includeProducts)
                 ui {
                     pendingExport = zip
                     activity.launchExport("${p.dir.name}.zip")
@@ -1521,23 +1533,38 @@ class IdeController(private val activity: MainActivity) {
         null
     }
 
-    private fun zipDir(dir: File, out: File) {
-        java.util.zip.ZipOutputStream(out.outputStream().buffered()).use { zos ->
-            val root = dir.toPath()
-            dir.walkTopDown().forEach { f ->
-                val rel = root.relativize(f.toPath()).toString().replace('\\', '/')
-                if (rel.isEmpty()) return@forEach
-                if (rel.startsWith("target/") || rel.contains("/target/")) return@forEach
-                if (f.isDirectory) {
-                    zos.putNextEntry(java.util.zip.ZipEntry("$rel/"))
-                    zos.closeEntry()
-                } else {
-                    zos.putNextEntry(java.util.zip.ZipEntry(rel))
-                    f.inputStream().use { it.copyTo(zos) }
-                    zos.closeEntry()
-                }
-            }
+    /** 清理当前工程里的构建产物（build/ 与 target/），源码与 .gitignore 不受影响 */
+    fun cleanProducts() {
+        val p = project ?: return
+        if (runningTask || debugActive) {
+            toast = Loc.t("先停止运行或调试再清理")
+            return
         }
+        val dirs = Products.productDirs(p.dir).filter { it.exists() }
+        if (dirs.isEmpty()) {
+            toast = Loc.t("没有可清理的构建产物")
+            return
+        }
+        try {
+            dirs.forEach { Workspace.deleteRecursively(it) }
+            tabs = tabs.filter { t -> dirs.none { Workspace.isUnder(t, it) } }
+            if (active != null && tabs.none { it == active }) {
+                active = null
+                activeLang = null
+                js("CP.clear()")
+                dirty = false
+                savedText = ""
+                liveText = ""
+            }
+            refreshTree()
+            toast = Loc.t("已清理构建产物")
+        } catch (t: Throwable) {
+            toast = Loc.t("清理失败: %s", t.message)
+        }
+    }
+
+    private fun zipDir(dir: File, out: File, includeProducts: Boolean = false) {
+        com.codepad.ide.fs.ZipExport.zipDir(dir, out, includeProducts)
     }
 
     private fun unzipInto(zip: File, dir: File) {

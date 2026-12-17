@@ -19,6 +19,23 @@ object Projects {
     val root: File
         get() = File(App.ctx.filesDir, "projects").also { it.mkdirs() }
 
+    /**
+     * 文件所属的工程目录：向上找到第一个带 .codepad.json 的目录。
+     * 不在任何工程内（例如应用私有的 files/build）返回 null。
+     */
+    fun projectDirOf(file: File): File? {
+        var dir: File? = if (file.isDirectory) file else file.parentFile
+        val stop = root.absolutePath
+        var guard = 0
+        while (dir != null && guard++ < 16) {
+            if (dir.absolutePath == stop) return null
+            if (File(dir, META).isFile) return dir
+            if (dir.parentFile?.absolutePath == stop) return dir
+            dir = dir.parentFile
+        }
+        return null
+    }
+
     fun list(): List<Project> {
         val dirs = root.listFiles() ?: return emptyList()
         return dirs.filter { it.isDirectory && !it.name.startsWith(".") }

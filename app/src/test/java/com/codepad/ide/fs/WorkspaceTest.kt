@@ -129,6 +129,44 @@ class WorkspaceTest {
     }
 
     @Test
+    fun hasIgnoreRule_recognizesDirectoryPatterns() {
+        assertTrue(Workspace.hasIgnoreRule(listOf("/build"), "build"))
+        assertTrue(Workspace.hasIgnoreRule(listOf("build/"), "build"))
+        assertTrue(Workspace.hasIgnoreRule(listOf("  build  "), "build"))
+        assertTrue(Workspace.hasIgnoreRule(listOf("**/target"), "target"))
+        assertTrue(Workspace.hasIgnoreRule(listOf("build/**"), "build"))
+        assertFalse(Workspace.hasIgnoreRule(listOf("# /build"), "build"))
+        assertFalse(Workspace.hasIgnoreRule(listOf("!build"), "build"))
+        assertFalse(Workspace.hasIgnoreRule(listOf("/build2"), "build"))
+        assertFalse(Workspace.hasIgnoreRule(emptyList(), "build"))
+    }
+
+    @Test
+    fun ensureIgnored_appendsOnceAndPreservesExistingRules() {
+        val base = tempRoot()
+        try {
+            val proj = File(base, "proj").apply { mkdirs() }
+            Workspace.ensureIgnored(proj, "build")
+            val gi = File(proj, ".gitignore")
+            assertEquals("/build\n", gi.readText())
+            Workspace.ensureIgnored(proj, "build")
+            assertEquals("/build\n", gi.readText())
+
+            val proj2 = File(base, "proj2").apply { mkdirs() }
+            File(proj2, ".gitignore").writeText("*.o")
+            Workspace.ensureIgnored(proj2, "target")
+            assertEquals("*.o\n/target\n", File(proj2, ".gitignore").readText())
+
+            val proj3 = File(base, "proj3").apply { mkdirs() }
+            File(proj3, ".gitignore").writeText("/build\n")
+            Workspace.ensureIgnored(proj3, "build")
+            assertEquals("/build\n", File(proj3, ".gitignore").readText())
+        } finally {
+            base.deleteRecursively()
+        }
+    }
+
+    @Test
     fun readTextChecked_rejectsBinary() {
         val base = tempRoot()
         val f = File(base, "lib.so")
