@@ -1,7 +1,7 @@
 > [!WARNING]
-> **Work in progress (experimental)**
-> This project is under active development; behaviour may change without notice and it is **not meant to replace a desktop IDE**.
-> See **Known limitations** below.
+> **Positioning: an offline practice-coding tool for Android tablets (Experimental / WIP)**
+> Intended for programming practice, algorithm drills, coursework and small personal experiments; **not a replacement for a desktop IDE and not recommended for production projects**.
+> Behaviour may change without notice; see **Known limitations** below.
 
 # CodePad
 
@@ -9,6 +9,8 @@
 
 A **fully offline** IDE for Android tablets. No network, no Termux, no root:
 the toolchains ship inside the APK, so you can open the app and immediately write code, compile, set breakpoints and commit.
+
+**Positioning: a practice-coding tool.** Aimed at learners and tinkerers who want to write, compile, run and debug offline on a tablet, with build outputs kept inside the project. The only target platform is Android arm64 (8.0+), and build outputs are Android native executables; for cross-platform builds, large projects or team work, use a desktop IDE (export the project as a standard CMake / Cargo source tree).
 
 ![Main window](docs/screenshot-main.png)
 
@@ -28,7 +30,8 @@ the toolchains ship inside the APK, so you can open the app and immediately writ
 - Code editor: syntax highlighting, bracket matching, multi-cursor, find & replace
 - Multiple tabs; the title bar shows "file + project" on a single line
 - **Global search**: type in the 🔍 field in the top bar, results stream in as you type (`file:line` + snippet); tap a hit to jump there. Large files, binaries and build directories are skipped automatically
-- **Settings**: editor font size, indent width, word wrap, terminal font size — applied immediately and remembered
+- **Settings**: editor font size, indent width, word wrap, terminal font size, auto-save toggle and interval (on by default, 30 s, adjustable 5–300 s) — applied immediately and remembered
+- **Auto-save**: every 30 s by default, saves the current modified file; also saves when the app goes to the background. Can be disabled or adjusted in Settings (no crash recovery)
 - C/C++ completion and hover (clangd), Rust completion (rust-analyzer, needs a Cargo project)
 - **Go to definition** (F12), including **cross-file** jumps (from `.c` to the declaration in `.h`)
 
@@ -41,7 +44,8 @@ the toolchains ship inside the APK, so you can open the app and immediately writ
 - One project = one folder; the explorer no longer repeats the project name
 - File tree with drag-to-move, nested folders and real Material icons
 - Templates: Empty / C / C++·CMake / Rust / Python / JavaScript / Shell / Web / Multi-language
-- **Whole-project zip import/export** through the system file picker
+- **Whole-project zip import/export** through the system file picker; export excludes `build/` and `target/` by default, or use "Export project (with build products)" when needed
+- **Build outputs live in the project**: C/C++/CMake outputs go to `<project>/build/`, Rust to `<project>/target/` (auto-added to `.gitignore`, visible in the explorer and collapsed by default); the project menu can "Clean build products…"
 - **Import a folder into the current project** from the explorer toolbar; its hierarchy is preserved as a subfolder, and a name clash becomes `name (1)` instead of overwriting anything
 
 ![Project menu](docs/screenshot-project-menu.png)
@@ -110,17 +114,17 @@ the toolchains ship inside the APK, so you can open the app and immediately writ
 
 ## Download
 
-> **Preview build — not for daily use.** The APK installs and runs, but treat it as experimental.
+> **Preview build of a practice tool — not for production or daily professional use.** It installs and runs, but treat it as experimental.
 
 **[⬇ Download the latest release](https://github.com/Brot588/CodePad-Android/releases/latest)**
 
 **arm64-v8a only**, Android 8.0+.
 
-Checksums for `v5.2`:
+Checksums for `v5.3`:
 
 ```
-CodePad-5.2-arm64.apk   219.8 MB (230,438,287 bytes)
-SHA-256: f193ad41a5e98feca012743674e3c03d9551384821797fe410dae02af77c1519
+CodePad-5.3-arm64.apk   219.8 MB (230,443,795 bytes)
+SHA-256: 0f5149accee7c2974f45aa953debbffb0d151b7a1b94619fb394e0f46c716aa6
 ```
 
 The APK is roughly 220 MB because the full C/C++/Rust toolchain is bundled.
@@ -172,10 +176,13 @@ The project still builds without them, but the corresponding runtime features wi
 
 ## Known limitations
 
+- **Positioned as a practice-coding tool**: built for single files and small projects (practice, drills, coursework); not suitable for large multi-module projects, team collaboration or production use
+- **Build outputs target Android arm64 only**: they are dynamically linked Android native executables and run on other Android 8.0+ arm64 devices; they **cannot run directly on Windows / macOS / Linux computers** — for other platforms, rebuild the exported standard project on a desktop toolchain
+- **No crash recovery**: auto-save writes during app runtime and when going to the background; unsaved drafts are not preserved if the process is killed directly without `onStop`
 - **arm64-v8a only**; `targetSdk 28` (needed to `exec` the bundled binaries), so it **cannot be published on Google Play**
 - Best in landscape on a tablet; cramped on a phone
 - Global search matches file contents only — no filename / regex / replace
-- Few settings: font size, indent width, word wrap, terminal font size; theme is fixed
+- Few settings: font size, indent width, word wrap, terminal font size, auto-save toggle and interval; theme is fixed
 - The debugger has no thread list; breakpoints are read when a session starts, so adding or removing them mid-session requires restarting the debugger
 - Conditional breakpoints and watch expressions support integers, arithmetic, `&& || !` and parentheses only — no function calls, no struct field paths, no string comparison
 - Python / JavaScript **debug** sessions still do not support interactive `input()` / `readline()` (run mode does); stopping them only delivers EOF to a blocked stdin, so a pure CPU loop cannot be force-killed

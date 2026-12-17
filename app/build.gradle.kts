@@ -14,8 +14,8 @@ android {
         applicationId = "com.codepad.ide"
         minSdk = 26
         targetSdk = 28
-        versionCode = 52
-        versionName = "5.2"
+        versionCode = 53
+        versionName = "5.3"
 
         ndk {
             abiFilters += listOf("arm64-v8a")
