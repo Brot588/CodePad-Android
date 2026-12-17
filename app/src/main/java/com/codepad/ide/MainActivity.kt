@@ -94,6 +94,15 @@ class MainActivity : ComponentActivity() {
         })
     }
 
+    override fun onStop() {
+        // 切到后台前把未保存的改动落盘（与定时自动保存同一逻辑，受自动保存开关控制）
+        try {
+            controller.autoSaveIfDirty()
+        } catch (_: Throwable) {
+        }
+        super.onStop()
+    }
+
     override fun onDestroy() {
         try {
             controller.shutdown()

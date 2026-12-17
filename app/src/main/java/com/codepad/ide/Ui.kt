@@ -1464,6 +1464,18 @@ private fun IdeDialogs(c: IdeController) {
                         Text(Loc.t("自动换行"), fontSize = 12.sp, color = Color(0xFFD7DCE5), modifier = Modifier.weight(1f))
                         Switch(checked = c.editorWordWrap, onCheckedChange = { c.changeWordWrap(it) })
                     }
+                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(Loc.t("自动保存"), fontSize = 12.sp, color = Color(0xFFD7DCE5), modifier = Modifier.weight(1f))
+                        Switch(checked = c.autoSaveEnabled, onCheckedChange = { c.changeAutoSave(it) })
+                    }
+                    if (c.autoSaveEnabled) {
+                        SettingStepper(
+                            Loc.t("自动保存间隔"),
+                            if (Loc.isEn()) "${c.autoSaveSeconds}s" else "${c.autoSaveSeconds} 秒",
+                            { c.stepAutoSaveSeconds(-1) },
+                            { c.stepAutoSaveSeconds(1) },
+                        )
+                    }
                     Text(Loc.t("语言"), fontSize = 12.sp, color = Color(0xFFD7DCE5))
                     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                         listOf("zh" to Loc.t("中文"), "en" to "English").forEach { (code, label) ->

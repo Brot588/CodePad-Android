@@ -37,6 +37,11 @@ private const val MAX_UNZIPPED_BYTES = 512L * 1024 * 1024
 /** 进编辑器的文件体积上限：再大就只读打开，避免 OOM/ANR 和被误写回 */
 private const val MAX_EDIT_BYTES = 8L * 1024 * 1024
 
+/** 自动保存间隔（秒）：设置里按 5 秒步进 */
+private const val AUTO_SAVE_STEP = 5
+private const val AUTO_SAVE_MIN = 5
+private const val AUTO_SAVE_MAX = 300
+
 @SuppressLint("SetJavaScriptEnabled")
 class IdeController(private val activity: MainActivity) {
 
@@ -276,6 +281,8 @@ class IdeController(private val activity: MainActivity) {
      * 只关终端会话会留下 gdbserver / clangd / 用户程序这些孤儿进程。
      */
     fun shutdown() {
+        autoSaveClosed = true
+        autoSaveHandler.removeCallbacks(autoSaveTask)
         try {
             CDebugger.stop()
         } catch (_: Throwable) {
@@ -404,7 +411,7 @@ class IdeController(private val activity: MainActivity) {
         else -> "$bytes B"
     }
 
-    private fun saveBuffer(text: String?) {
+    private fun saveBuffer(text: String?, auto: Boolean = false) {
         val f = active ?: return
         if (readOnlyOpen) {
             toast = Loc.t("该文件为只读打开，已阻止写入")
@@ -416,7 +423,7 @@ class IdeController(private val activity: MainActivity) {
             savedText = content
             liveText = content
             dirty = false
-            statusLine = Loc.t("已保存 %s", f.name)
+            statusLine = if (auto) Loc.t("已自动保存 %s", f.name) else Loc.t("已保存 %s", f.name)
         } catch (t: Throwable) {
             toast = Loc.t("保存失败: %s", t.message)
         }
@@ -1868,6 +1875,24 @@ class IdeController(private val activity: MainActivity) {
     var terminalFontSize by mutableStateOf(12.5f)
     var settingsOpen by mutableStateOf(false)
 
+    /** 自动保存：默认开启，30 秒一次；可在设置里关闭或改成 5–300 秒 */
+    var autoSaveEnabled by mutableStateOf(true)
+        private set
+    var autoSaveSeconds by mutableStateOf(30)
+        private set
+
+    private var autoSaveClosed = false
+    private val autoSaveHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val autoSaveTask = object : Runnable {
+        override fun run() {
+            if (autoSaveClosed || !autoSaveEnabled) return
+            autoSaveIfDirty()
+            if (!autoSaveClosed && autoSaveEnabled) {
+                autoSaveHandler.postDelayed(this, autoSaveSeconds * 1000L)
+            }
+        }
+    }
+
     /** 从 PackageManager 读真实版本号，避免硬编码落后 */
     val appVersion: String by lazy {
         try {
@@ -1885,6 +1910,9 @@ class IdeController(private val activity: MainActivity) {
         editorTabSize = sp.getInt("tabSize", 4)
         editorWordWrap = sp.getBoolean("wordWrap", false)
         terminalFontSize = sp.getFloat("terminalFont", 12.5f)
+        autoSaveEnabled = sp.getBoolean("autoSave", true)
+        autoSaveSeconds = sp.getInt("autoSaveSec", 30).coerceIn(AUTO_SAVE_MIN, AUTO_SAVE_MAX)
+        scheduleAutoSave()
     }
 
     fun applyEditorSettings() {
@@ -1926,6 +1954,42 @@ class IdeController(private val activity: MainActivity) {
         terminalFontSize = v.coerceIn(9f, 26f)
         settingsPrefs.edit().putFloat("terminalFont", terminalFontSize).apply()
         applyTerminalSettings()
+    }
+
+    fun changeAutoSave(v: Boolean) {
+        autoSaveEnabled = v
+        settingsPrefs.edit().putBoolean("autoSave", v).apply()
+        scheduleAutoSave()
+    }
+
+    fun changeAutoSaveSeconds(v: Int) {
+        autoSaveSeconds = v.coerceIn(AUTO_SAVE_MIN, AUTO_SAVE_MAX)
+        settingsPrefs.edit().putInt("autoSaveSec", autoSaveSeconds).apply()
+        scheduleAutoSave()
+    }
+
+    /** 设置里"自动保存间隔"的 −/+ 按钮：按 5 秒步进，夹在 5–300 秒 */
+    fun stepAutoSaveSeconds(dir: Int) {
+        changeAutoSaveSeconds(autoSaveSeconds + dir * AUTO_SAVE_STEP)
+    }
+
+    /** 重排下一次自动保存；关闭开关或已销毁时不再调度 */
+    private fun scheduleAutoSave() {
+        autoSaveHandler.removeCallbacks(autoSaveTask)
+        if (autoSaveEnabled && !autoSaveClosed) {
+            autoSaveHandler.postDelayed(autoSaveTask, autoSaveSeconds * 1000L)
+        }
+    }
+
+    /**
+     * 把当前未保存的改动落盘：定时触发与切后台（onStop）共用。
+     * 只读打开、没有改动、文件已不存在时都不动磁盘。
+     */
+    fun autoSaveIfDirty() {
+        if (!autoSaveEnabled || !dirty || readOnlyOpen) return
+        val f = active ?: return
+        if (!f.isFile) return
+        saveBuffer(null, auto = true)
     }
 
     // ------------------------------------------------------------ 全局搜索
