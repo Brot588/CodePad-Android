@@ -120,11 +120,11 @@ the toolchains ship inside the APK, so you can open the app and immediately writ
 
 **arm64-v8a only**, Android 8.0+.
 
-Checksums for `v5.3`:
+Checksums for `v5.4`:
 
 ```
-CodePad-5.3-arm64.apk   219.8 MB (230,443,795 bytes)
-SHA-256: 0f5149accee7c2974f45aa953debbffb0d151b7a1b94619fb394e0f46c716aa6
+CodePad-5.4-arm64.apk   219.8 MB (230,444,675 bytes)
+SHA-256: 0d9e6e538870e560a9c7d90d73bdfbf55e3a2636441862c9b1cb5d185614f1c7
 ```
 
 The APK is roughly 220 MB because the full C/C++/Rust toolchain is bundled.
