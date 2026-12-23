@@ -319,6 +319,9 @@
       contextmenu: true,
       quickSuggestions: { other: true, comments: false, strings: false },
       suggestOnTriggerCharacters: true,
+      // 补全提示只认 Tab：Enter 始终用于换行，避免敲回车时误把提示项写进代码
+      acceptSuggestionOnEnter: 'off',
+      tabCompletion: 'on',
       scrollbar: { verticalScrollbarSize: 8, horizontalScrollbarSize: 8 },
       overviewRulerLanes: 0
     });

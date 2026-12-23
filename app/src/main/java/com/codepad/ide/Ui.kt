@@ -1,5 +1,6 @@
 package com.codepad.ide
 
+import android.content.res.Configuration
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -61,6 +62,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.window.Popup
 import androidx.compose.material.icons.filled.Terminal
@@ -140,6 +142,18 @@ private val Muted = Color(0xFF8B95A5)
 @Composable
 fun IdeScreen(c: IdeController) {
     val imeVisible = WindowInsets.isImeVisible
+    // 外接键盘（蓝牙/USB）已连接时，输入法往往只剩一条很小的悬浮工具条，
+    // 此时不能再按“软键盘占用屏幕”的逻辑把终端面板收起来，否则终端会“弹不出来”。
+    val hardKeyboard = LocalConfiguration.current.keyboard != Configuration.KEYBOARD_NOKEYS
+    val dockHiddenByIme = imeVisible && !hardKeyboard && (c.editorFocused || c.searchOpen)
+    val terminalVisible = c.showTerminal && !dockHiddenByIme
+    // 终端真正挂到界面上后再把焦点交给它，避免在面板刚恢复显示时 focus 落空
+    LaunchedEffect(terminalVisible, c.terminalFocusRequested) {
+        if (terminalVisible && c.terminalFocusRequested) {
+            c.terminalFocusRequested = false
+            c.applyTerminalFocus()
+        }
+    }
     val snackbar = remember { SnackbarHostState() }
     var menuOpen by remember { mutableStateOf(false) }
 
@@ -404,14 +418,11 @@ fun IdeScreen(c: IdeController) {
                     IconButton(onClick = { c.js("CP.requestSave()") }) {
                         Icon(Icons.Filled.Save, contentDescription = Loc.t("保存"), tint = Muted)
                     }
-                    IconButton(onClick = {
-                        c.showTerminal = !c.showTerminal
-                        c.ensureTerminal()
-                    }) {
+                    IconButton(onClick = { c.toggleTerminal(terminalVisible) }) {
                         Icon(
                             Icons.Filled.Terminal,
                             contentDescription = Loc.t("终端"),
-                            tint = if (c.showTerminal) Green else Muted,
+                            tint = if (terminalVisible) Green else Muted,
                         )
                     }
                     IconButton(onClick = { c.startDebug() }) {
@@ -499,8 +510,9 @@ fun IdeScreen(c: IdeController) {
                     }
                 }
             }
-            // 键盘弹出时把底部面板整个收起来，把空间还给编辑区
-            if (c.showTerminal && !(imeVisible && (c.editorFocused || c.searchOpen))) {
+            // 软键盘弹出时把底部面板整个收起来，把空间还给编辑区；
+            // 但连接了蓝牙/USB 键盘时输入法不占空间，终端面板必须保持可见
+            if (c.showTerminal && !dockHiddenByIme) {
                 HorizontalDivider(color = Stroke)
                 BottomDock(c, c.terminalHeight)
             }

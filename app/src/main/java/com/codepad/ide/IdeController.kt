@@ -86,6 +86,8 @@ class IdeController(private val activity: MainActivity) {
 
     var editorView: WebView? = null
     var terminalView: WebView? = null
+    /** 请求在终端面板重新挂到界面后把焦点交给终端 */
+    var terminalFocusRequested by mutableStateOf(false)
     private var editorReady = false
     private var terminalReady = false
     private var savedText: String = ""
@@ -596,6 +598,7 @@ class IdeController(private val activity: MainActivity) {
         showTerminal = true
         bottomTab = TERMINAL_TAB
         ensureTerminal()
+        focusTerminal()
         runner.run(f, lang, liveText)
     }
 
@@ -671,6 +674,7 @@ class IdeController(private val activity: MainActivity) {
         }
         showTerminal = true
         bottomTab = DEBUG_TAB
+        revealBottomPanel()
         debugActive = true
         debugPaused = false
         debugStarted = false
@@ -720,6 +724,7 @@ class IdeController(private val activity: MainActivity) {
         DebugBridge.reset()
         showTerminal = true
         bottomTab = DEBUG_TAB
+        revealBottomPanel()
         debugActive = true
         debugPaused = false
         debugStarted = false
@@ -2074,6 +2079,52 @@ class IdeController(private val activity: MainActivity) {
         }
     }
 
+    /**
+     * 让底部面板（终端/调试/Git）真正显示出来：
+     * 收起输入法并清掉编辑区焦点，否则“输入法可见 + 编辑区聚焦”会把面板藏起来，
+     * 连接蓝牙键盘时输入法只剩悬浮工具条，也仍会被误判成占屏的软键盘。
+     */
+    fun revealBottomPanel() {
+        showTerminal = true
+        try {
+            editorView?.clearFocus()
+        } catch (_: Throwable) {
+        }
+        try {
+            val imm = activity.getSystemService(android.content.Context.INPUT_METHOD_SERVICE)
+                as android.view.inputmethod.InputMethodManager
+            val token = editorView?.windowToken ?: terminalView?.windowToken
+            if (token != null) imm.hideSoftInputFromWindow(token, 0)
+        } catch (_: Throwable) {
+        }
+    }
+
+    /** 显示终端并把键盘焦点交给终端（用于运行程序、点顶栏终端按钮） */
+    fun focusTerminal() {
+        revealBottomPanel()
+        ensureTerminal()
+        terminalFocusRequested = true
+        // 面板已经可见时不等重组，立刻尝试一次
+        applyTerminalFocus()
+    }
+
+    fun applyTerminalFocus() {
+        try {
+            terminalView?.requestFocus()
+        } catch (_: Throwable) {
+        }
+        termJs("CP.term.focus()")
+    }
+
+    /** 顶栏终端按钮：不可见时（含被输入法挤掉的情况）要负责重新弹出并聚焦 */
+    fun toggleTerminal(visibleNow: Boolean = showTerminal) {
+        if (visibleNow) {
+            showTerminal = false
+        } else {
+            focusTerminal()
+        }
+    }
+
     fun js(code: String) {
         evalOn(editorView, code)
     }
@@ -2122,7 +2173,7 @@ class IdeController(private val activity: MainActivity) {
             "delete" -> active?.let { openDialog("deleteNode", it) }
             "renameProject" -> openDialog("renameProject")
             "deleteProject" -> openDialog("deleteProject")
-            "toggleTerminal" -> showTerminal = !showTerminal
+            "toggleTerminal" -> toggleTerminal()
             "toggleSidebar" -> showSidebar = !showSidebar
             "reloadExtensions" -> reloadExtensions()
             "about" -> openDialog("about")
